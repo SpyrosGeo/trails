@@ -139,8 +139,10 @@ type issueResponse struct {
 			} `json:"comments"`
 		} `json:"comment"`
 		Attachment []struct {
-			Filename string `json:"filename"`
-			Content  string `json:"content"` // download URL
+			Filename  string `json:"filename"`
+			Content   string `json:"content"`   // download URL
+			Thumbnail string `json:"thumbnail"` // also set on videos, as a still frame
+			MimeType  string `json:"mimeType"`
 		} `json:"attachment"`
 	} `json:"fields"`
 }
@@ -295,6 +297,11 @@ func (j *Jira) IssueDetail(key string) (Detail, error) {
 			continue
 		}
 		files[a.Filename] = a.Content
+		if a.Thumbnail != "" && strings.HasPrefix(a.MimeType, "image/") {
+			// The content URL forces a download; a thumbnail opens in the browser.
+			// shortcut: images over 2000px are scaled down to fit; raise the size if detail gets lost.
+			files[a.Filename] = a.Thumbnail + "?width=2000&height=2000"
+		}
 	}
 	d := Detail{Key: key, Summary: stripControl(data.Fields.Summary), Description: adfText(data.Fields.Description, files)}
 	for _, c := range data.Fields.Comment.Comments {

@@ -301,6 +301,8 @@ func TestIssueDetailShowsImageAndLinkURLs(t *testing.T) {
 	for _, tc := range []struct{ name, block, content, want string }{
 		{"image", "mediaSingle", media(`"alt":"a.png"`), "[a.png] https://j/1"},
 		{"image then caption", "mediaSingle", media(`"alt":"a.png"`) + `,{"type":"caption","content":[{"type":"text","text":"cap"}]}`, "[a.png] https://j/1\ncap"},
+		{"viewable image", "mediaSingle", media(`"alt":"view.png"`), "[view.png] https://j/t/5?width=2000&height=2000"},
+		{"video", "mediaSingle", media(`"alt":"v.webm"`), "[v.webm] https://j/6"},
 		{"group", "mediaGroup", media(`"alt":"a.png"`) + "," + media(`"alt":"gone.png"`), "[a.png] https://j/1\n[gone.png]"},
 		{"duplicate filename", "mediaSingle", media(`"alt":"dup.png"`), "[dup.png]"},
 		{"external, no name", "mediaSingle", media(`"type":"external","url":"https://x/i.png"`), "[attachment] https://x/i.png"},
@@ -319,6 +321,8 @@ func TestIssueDetailShowsImageAndLinkURLs(t *testing.T) {
 				}
 				w.Write([]byte(`{"fields":{"description":` + doc + `,"comment":{"comments":[{"body":` + doc + `}]},"attachment":[
 					{"filename":"a.png","content":"https://j/1"},
+					{"filename":"view.png","content":"https://j/5","thumbnail":"https://j/t/5","mimeType":"image/png"},
+					{"filename":"v.webm","content":"https://j/6","thumbnail":"https://j/t/6","mimeType":"video/webm"},
 					{"filename":"dup.png","content":"https://j/2"},{"filename":"dup.png","content":"https://j/3"},{"filename":"dup.png","content":"https://j/4"}]}}`))
 			}))
 			defer srv.Close()
