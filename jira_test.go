@@ -305,25 +305,41 @@ func TestIssueDetailShowsImageAndLinkURLs(t *testing.T) {
 		{"video", "mediaSingle", media(`"alt":"v.webm"`), "[v.webm] https://j/6"},
 		{"group", "mediaGroup", media(`"alt":"a.png"`) + "," + media(`"alt":"gone.png"`), "[a.png] https://j/1\n[gone.png]"},
 		{"duplicate filename", "mediaSingle", media(`"alt":"dup.png"`), "[dup.png]"},
+		{"duplicate filename, by media ID", "mediaSingle", media(`"alt":"dup.png","id":"m-3"`), "[dup.png] https://j/3"},
+		{"no name, by media ID", "mediaSingle", media(`"id":"m-1"`), "[a.png] https://j/1"},
+		{"edited name, by media ID", "mediaSingle", media(`"alt":"login","id":"m-1"`), "[login] https://j/1"},
+		{"unknown media ID", "mediaSingle", media(`"id":"m-9"`), "[attachment]"},
 		{"external, no name", "mediaSingle", media(`"type":"external","url":"https://x/i.png"`), "[attachment] https://x/i.png"},
 		{"inline", "paragraph", `{"type":"text","text":"see "},{"type":"mediaInline","attrs":{"alt":"a.png"}},{"type":"text","text":" ok"}`, "see [a.png] https://j/1 ok"},
 		{"hidden link", "paragraph", link("docs", "https://d") + `,{"type":"text","text":" ok"}`, "docs (https://d) ok"},
 		{"visible link", "paragraph", link("https://d", "https://d/"), "https://d"},
+		{"visible email", "paragraph", link("a@b.c", "mailto:a@b.c"), "a@b.c"},
+		{"visible domain", "paragraph", link("www.x.com", "https://www.x.com/"), "www.x.com"},
+		{"block card then text", "expand", `{"type":"blockCard","attrs":{"url":"https://c"}},{"type":"paragraph","content":[{"type":"text","text":"next"}]}`, "https://c\nnext"},
+		{"embed card then text", "expand", `{"type":"embedCard","attrs":{"url":"https://c"}},{"type":"paragraph","content":[{"type":"text","text":"next"}]}`, "https://c\nnext"},
 		{"link over two nodes", "paragraph", link("do", "https://d") + "," + link("cs", "https://d"), "docs (https://d)"},
-		{"adjacent links", "paragraph", link("a", "https://a") + "," + link("b", "https://b"), "a (https://a)b (https://b)"},
+		{"adjacent links", "paragraph", link("a", "https://x") + "," + link("b", "https://y"), "a (https://x)b (https://y)"},
 		{"control characters", "paragraph", link("x", `https://d\u001b]0;`), "x (https://d]0;)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := `{"type":"doc","content":[{"type":"` + tc.block + `","content":[` + tc.content + `]}]}`
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if id, ok := strings.CutPrefix(r.URL.Path, "/rest/api/3/attachment/content/"); ok {
+					if !strings.Contains(tc.content, `"media`) || tc.name == "image" {
+						t.Errorf("needless media ID lookup: %s", r.URL)
+					}
+					w.Header().Set("Location", "https://media.invalid/file/m-"+id+"/binary?token=x")
+					w.WriteHeader(http.StatusSeeOther)
+					return
+				}
 				if !strings.Contains(r.URL.Query().Get("fields"), "attachment") {
 					t.Errorf("attachment not requested: %s", r.URL)
 				}
 				w.Write([]byte(`{"fields":{"description":` + doc + `,"comment":{"comments":[{"body":` + doc + `}]},"attachment":[
-					{"filename":"a.png","content":"https://j/1"},
-					{"filename":"view.png","content":"https://j/5","thumbnail":"https://j/t/5","mimeType":"image/png"},
-					{"filename":"v.webm","content":"https://j/6","thumbnail":"https://j/t/6","mimeType":"video/webm"},
-					{"filename":"dup.png","content":"https://j/2"},{"filename":"dup.png","content":"https://j/3"},{"filename":"dup.png","content":"https://j/4"}]}}`))
+					{"id":"1","filename":"a.png","content":"https://j/1"},
+					{"id":"5","filename":"view.png","content":"https://j/5","thumbnail":"https://j/t/5","mimeType":"image/png"},
+					{"id":"6","filename":"v.webm","content":"https://j/6","thumbnail":"https://j/t/6","mimeType":"video/webm"},
+					{"id":"2","filename":"dup.png","content":"https://j/2"},{"id":"3","filename":"dup.png","content":"https://j/3"},{"id":"4","filename":"dup.png","content":"https://j/4"}]}}`))
 			}))
 			defer srv.Close()
 			d, err := createJira(Config{BaseURL: srv.URL}, srv.Client()).IssueDetail("A-1")

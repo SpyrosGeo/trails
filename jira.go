@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -138,13 +139,25 @@ type issueResponse struct {
 				Body    adf    `json:"body"`
 			} `json:"comments"`
 		} `json:"comment"`
-		Attachment []struct {
-			Filename  string `json:"filename"`
-			Content   string `json:"content"`   // download URL
-			Thumbnail string `json:"thumbnail"` // also set on videos, as a still frame
-			MimeType  string `json:"mimeType"`
-		} `json:"attachment"`
+		Attachment []attachment `json:"attachment"`
 	} `json:"fields"`
+}
+
+type attachment struct {
+	ID        string `json:"id"`
+	Filename  string `json:"filename"`
+	Content   string `json:"content"`   // download URL
+	Thumbnail string `json:"thumbnail"` // also set on videos, as a still frame
+	MimeType  string `json:"mimeType"`
+}
+
+func (a attachment) url() string {
+	if a.Thumbnail != "" && strings.HasPrefix(a.MimeType, "image/") {
+		// The content URL forces a download; a thumbnail opens in the browser.
+		// shortcut: images over 2000px are scaled down to fit; raise the size if detail gets lost.
+		return a.Thumbnail + "?width=2000&height=2000"
+	}
+	return a.Content
 }
 
 func createJira(c Config, client *http.Client) *Jira {
@@ -289,18 +302,24 @@ func (j *Jira) IssueDetail(key string) (Detail, error) {
 	if err := j.get(issuePath(key)+"?fields=summary,description,comment,attachment", &data); err != nil {
 		return Detail{}, err
 	}
-	// Media nodes carry no URL and a different ID, so the filename is the only way to their attachment.
-	files := map[string]string{}
+	// Media nodes carry no URL and not the attachment's ID. Their alt is usually its filename, which costs no request.
+	files := map[string]attachment{}
 	for _, a := range data.Fields.Attachment {
 		if _, dup := files[a.Filename]; dup {
-			files[a.Filename] = "" // ambiguous: show the name without a URL
+			files[a.Filename] = attachment{} // ambiguous: needs the media ID
 			continue
 		}
-		files[a.Filename] = a.Content
-		if a.Thumbnail != "" && strings.HasPrefix(a.MimeType, "image/") {
-			// The content URL forces a download; a thumbnail opens in the browser.
-			// shortcut: images over 2000px are scaled down to fit; raise the size if detail gets lost.
-			files[a.Filename] = a.Thumbnail + "?width=2000&height=2000"
+		files[a.Filename] = a
+	}
+	unmatched := hasUnmatchedMedia(data.Fields.Description, files)
+	for _, c := range data.Fields.Comment.Comments {
+		unmatched = unmatched || hasUnmatchedMedia(c.Body, files)
+	}
+	if unmatched {
+		for i, id := range j.mediaIDs(data.Fields.Attachment) {
+			if id != "" {
+				files[id] = data.Fields.Attachment[i]
+			}
 		}
 	}
 	d := Detail{Key: key, Summary: stripControl(data.Fields.Summary), Description: adfText(data.Fields.Description, files)}
@@ -308,6 +327,45 @@ func (j *Jira) IssueDetail(key string) (Detail, error) {
 		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfText(c.Body, files)})
 	}
 	return d, nil
+}
+
+// hasUnmatchedMedia reports whether n holds a file whose alt does not name exactly one attachment.
+func hasUnmatchedMedia(n adf, files map[string]attachment) bool {
+	if n.Type == "media" || n.Type == "mediaInline" {
+		alt, _ := n.Attrs["alt"].(string)
+		link, _ := n.Attrs["url"].(string)
+		return link == "" && files[alt].Content == ""
+	}
+	return slices.ContainsFunc(n.Content, func(c adf) bool { return hasUnmatchedMedia(c, files) })
+}
+
+// mediaIDs finds the media ID of each attachment, "" where Jira does not tell.
+// Jira only reveals it in the address its content URL redirects to: .../file/<media ID>/binary.
+func (j *Jira) mediaIDs(as []attachment) []string {
+	client := *j.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	noFollow := &Jira{baseURL: j.baseURL, auth: j.auth, client: &client}
+	ids := make([]string, len(as))
+	slots := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, a := range as {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			res, err := noFollow.send("GET", "/rest/api/3/attachment/content/"+url.PathEscape(a.ID), nil)
+			if err != nil {
+				return // the popup still works, this file just shows no URL
+			}
+			res.Body.Close()
+			if _, rest, ok := strings.Cut(res.Header.Get("Location"), "/file/"); ok {
+				ids[i], _, _ = strings.Cut(rest, "/")
+			}
+		}()
+	}
+	wg.Wait()
+	return ids
 }
 
 func issuePath(key string) string { return "/rest/api/3/issue/" + url.PathEscape(key) }
@@ -403,14 +461,14 @@ func stripControl(s string) string {
 }
 
 // adfText flattens ADF to plain text: one line per block, a blank line between top-level blocks.
-// files maps attachment filenames to their URLs.
-func adfText(n adf, files map[string]string) string {
+// files holds attachments by filename and, where looked up, by media ID.
+func adfText(n adf, files map[string]attachment) string {
 	var b strings.Builder
 	writeADF(&b, n, files)
 	return strings.TrimSpace(b.String())
 }
 
-func writeADF(b *strings.Builder, n adf, files map[string]string) {
+func writeADF(b *strings.Builder, n adf, files map[string]attachment) {
 	endLine := func() {
 		if s := b.String(); s != "" && !strings.HasSuffix(s, "\n") {
 			b.WriteString("\n")
@@ -434,8 +492,16 @@ func writeADF(b *strings.Builder, n adf, files map[string]string) {
 	case "media", "mediaInline":
 		name, _ := n.Attrs["alt"].(string)
 		link, _ := n.Attrs["url"].(string) // set on external images only
+		id, _ := n.Attrs["id"].(string)
+		file, ok := files[id]
+		if !ok {
+			file = files[name]
+		}
 		if link == "" {
-			link = files[name]
+			link = file.url()
+		}
+		if name == "" {
+			name = file.Filename
 		}
 		if name == "" {
 			name = "attachment"
@@ -479,16 +545,26 @@ func writeADF(b *strings.Builder, n adf, files map[string]string) {
 		writeADF(b, c, files)
 		// A link with mixed formatting spans several nodes: write its URL once, after the last.
 		if href != "" && (i == len(n.Content)-1 || n.Content[i+1].href() != href) &&
-			strings.TrimSuffix(strings.TrimSpace(b.String()[linkStart:]), "/") != strings.TrimSuffix(href, "/") {
+			bareURL(b.String()[linkStart:]) != bareURL(href) {
 			b.WriteString(" (" + href + ")")
 		}
-		if c.Type == "media" {
+		switch c.Type {
+		case "media", "blockCard", "embedCard":
 			endLine()
 		}
 	}
 	if n.Type != "" {
 		endLine()
 	}
+}
+
+// bareURL drops the parts people leave out when they write an address, to tell whether a link's text already shows it.
+func bareURL(s string) string {
+	s = strings.TrimSuffix(strings.TrimSpace(s), "/")
+	for _, scheme := range []string{"mailto:", "https://", "http://"} {
+		s = strings.TrimPrefix(s, scheme)
+	}
+	return s
 }
 
 // attachPRs adds open and merged pull requests to their source branch; declined ones are dropped.
