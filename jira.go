@@ -179,7 +179,7 @@ func (j *Jira) do(method, path string, body, out any) error {
 			return &JiraError{Msg: err.Error()}
 		}
 	}
-	res, err := j.fetch(method, path, data)
+	res, err := j.fetch(method, path, "application/json", data)
 	if err != nil {
 		return err
 	}
@@ -191,13 +191,13 @@ func (j *Jira) do(method, path string, body, out any) error {
 }
 
 // fetch sends the request, retrying once when rate limited, and turns failures into a JiraError.
-// On success the caller closes the body.
-func (j *Jira) fetch(method, path string, data []byte) (*http.Response, error) {
-	res, err := j.send(method, path, data)
+// accept is the Accept header. On success the caller closes the body.
+func (j *Jira) fetch(method, path, accept string, data []byte) (*http.Response, error) {
+	res, err := j.send(method, path, accept, data)
 	if err == nil && res.StatusCode == http.StatusTooManyRequests { // rate limited: wait as told, then retry once
 		res.Body.Close()
 		time.Sleep(retryAfter(res.Header.Get("Retry-After")))
-		res, err = j.send(method, path, data)
+		res, err = j.send(method, path, accept, data)
 	}
 	if err != nil {
 		return nil, &JiraError{Msg: fmt.Sprintf("Network error reaching %s: %v", j.baseURL, err)}
@@ -212,7 +212,7 @@ func (j *Jira) fetch(method, path string, data []byte) (*http.Response, error) {
 	return nil, &JiraError{Msg: fmt.Sprintf("Jira %d on %s", res.StatusCode, strings.SplitN(path, "?", 2)[0]), Status: res.StatusCode}
 }
 
-func (j *Jira) send(method, path string, data []byte) (*http.Response, error) {
+func (j *Jira) send(method, path, accept string, data []byte) (*http.Response, error) {
 	var r io.Reader
 	if data != nil {
 		r = bytes.NewReader(data)
@@ -222,7 +222,7 @@ func (j *Jira) send(method, path string, data []byte) (*http.Response, error) {
 		return nil, err
 	}
 	req.Header.Set("Authorization", j.auth)
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	if data != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -371,7 +371,7 @@ func (j *Jira) mediaIDs(as []attachment) []string {
 			defer wg.Done()
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			res, err := noFollow.send("GET", "/rest/api/3/attachment/content/"+url.PathEscape(a.ID), nil)
+			res, err := noFollow.send("GET", "/rest/api/3/attachment/content/"+url.PathEscape(a.ID), "application/json", nil)
 			if err != nil {
 				return // the text still shows, this file just has no link
 			}
@@ -403,7 +403,7 @@ func (j *Jira) Attachment(key, id string) (a attachment, data []byte, mime strin
 		return a, nil, "", nil
 	}
 	path := "/rest/api/3/attachment/thumbnail/" + url.PathEscape(id) + "?redirect=false&width=2000&height=2000"
-	res, err := j.fetch("GET", path, nil)
+	res, err := j.fetch("GET", path, "*/*", nil) // image bytes, not JSON
 	if err != nil {
 		return a, nil, "", err
 	}

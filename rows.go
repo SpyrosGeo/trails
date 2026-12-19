@@ -52,9 +52,10 @@ func finished(b *Branch, targets []string) bool {
 }
 
 // mismatch is the target t's status expects (statusTargets) when some branch is not merged into it yet.
+// Without pull requests, from a failed lookup, nothing shows as merged, so it reports none.
 func mismatch(t *Ticket, cfg Config) (string, bool) {
 	target, ok := cfg.StatusTargets[t.Status]
-	if !ok {
+	if !ok || t.PRError != "" {
 		return "", false
 	}
 	for i := range t.Branches {

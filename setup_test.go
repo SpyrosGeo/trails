@@ -134,7 +134,7 @@ func TestEnvWinsOverSavedLogin(t *testing.T) {
 
 func TestSetupFailedAddSaysHowToRetry(t *testing.T) {
 	_, _, err := fakeSetup(t, t.TempDir(), "https://x\nme@x\ngood\n\n", true, errors.New("exit status 1"))
-	want := "claude mcp add: exit status 1; any earlier registration was removed, so to add it run: claude mcp add -s user trails -- /home/u/.local/bin/trails mcp"
+	want := "claude mcp add: exit status 1; any earlier registration was removed, if there was one, so to add it run: claude mcp add -s user trails -- '/home/u/.local/bin/trails' mcp"
 	if err == nil || err.Error() != want {
 		t.Errorf("got %v", err)
 	}

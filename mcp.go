@@ -23,7 +23,8 @@ type attachmentInput struct {
 func runMCP(j *Jira, cfg Config) error {
 	s := mcp.NewServer(&mcp.Implementation{Name: "trails", Version: version}, nil)
 	mcp.AddTool(s, &mcp.Tool{Name: "ticket_detail", Description: "A Jira ticket's description and comments as markdown, oldest comment first, then its attachments. " +
-		"Images in the text show as [image: name, attachment ID]; fetch one with get_attachment."},
+		"Images in the text show as [image: name, attachment ID]; fetch one with get_attachment. " +
+		"[file: name, attachment ID] is another file, for which get_attachment returns only its details; [attachment: name, no ID] cannot be fetched."},
 		func(_ context.Context, _ *mcp.CallToolRequest, in keyInput) (*mcp.CallToolResult, any, error) {
 			text, err := ticketDetail(j, in.Key)
 			return textResult(text), nil, err

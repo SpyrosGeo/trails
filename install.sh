@@ -17,7 +17,7 @@ fail() {
 if ! (: </dev/tty) 2>/dev/null; then
 	say "No terminal to ask on, so nothing was installed. To install by hand:"
 	say "  1. download trails_<os>_<arch>.tar.gz from https://github.com/$repo/releases/latest"
-	say "  2. download checksums.txt from the same release and check the archive: sha256sum -c --ignore-missing checksums.txt"
+	say "  2. download checksums.txt from the same release and check the archive: sha256sum -c --ignore-missing checksums.txt (macOS: shasum -a 256 -c --ignore-missing checksums.txt)"
 	say "  3. put the trails binary from the archive in $dest"
 	say "  4. run: trails setup"
 	exit 1

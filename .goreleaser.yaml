@@ -19,7 +19,8 @@ checksum:
 # release-please writes the changelog and creates the release; this only adds the files.
 changelog:
   disable: true
-# release-please makes a draft, so /releases/latest never shows a release without files; this publishes it.
+# release-please makes a draft, so /releases/latest never shows a release without files.
+# use_existing_draft finds that draft by name (both name it after the tag); GoReleaser adds the files, then publishes it.
 release:
   mode: keep-existing
-  draft: false
+  use_existing_draft: true

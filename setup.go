@@ -142,7 +142,8 @@ func register(e setupEnv) error {
 	}
 	e.run(true, "claude", "mcp", "remove", "-s", "user", "trails") // fails when not registered yet, which is fine
 	if err := e.run(false, "claude", args...); err != nil {
-		return fmt.Errorf("claude mcp add: %w; any earlier registration was removed, so to add it run: claude %s", err, strings.Join(args, " "))
+		retry := strings.Join(args[:len(args)-2], " ") + " '" + strings.ReplaceAll(e.exe, "'", `'\''`) + "' mcp" // shell-quoted for pasting
+		return fmt.Errorf("claude mcp add: %w; any earlier registration was removed, if there was one, so to add it run: claude %s", err, retry)
 	}
 	fmt.Fprintln(e.out, "Registered. Restart Claude Code, or run /mcp, to load it.")
 	return nil

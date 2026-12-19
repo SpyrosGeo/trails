@@ -70,6 +70,9 @@ func TestGetAttachment(t *testing.T) {
 			if q := r.URL.Query(); q.Get("redirect") != "false" || q.Get("width") != "2000" {
 				t.Errorf("thumbnail query %q", r.URL.RawQuery)
 			}
+			if a := r.Header.Get("Accept"); a != "*/*" {
+				t.Errorf("thumbnail Accept %q", a)
+			}
 			w.Write(png)
 			return
 		}
@@ -138,7 +141,8 @@ func TestTicketBranchesKeepsBranchesWhenPRLookupFails(t *testing.T) {
 			w.Write(data)
 		}
 	})
-	got, err := ticketBranches(j, Config{PRTargets: []string{"develop"}}, "A-1")
+	// Its status expects develop, but with no pull requests known that cannot be judged, so no mismatch line.
+	got, err := ticketBranches(j, Config{PRTargets: []string{"develop"}, StatusTargets: map[string]string{"In Progress": "develop"}}, "A-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +153,21 @@ P00535-41-followup  repo pmmretail/ecomm-ui-bo  develop ·
 `
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestTicketBranchesReportsFailedBranchLookup(t *testing.T) {
+	j := serveJira(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/rest/api/3/issue/A-1" {
+			w.Write([]byte(`{"id":"10041","key":"A-1","fields":{"summary":"List view","status":{"name":"In Progress"}}}`))
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	got, err := ticketBranches(j, Config{}, "A-1")
+	want := "A-1  In Progress: List view\nbranch lookup failed: Jira 500 on /rest/dev-status/latest/issue/detail\n"
+	if err != nil || got != want {
+		t.Errorf("got %q, %v", got, err)
 	}
 }
 
