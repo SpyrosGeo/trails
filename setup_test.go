@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -55,7 +56,8 @@ func TestSetupSavesLoginAndRegisters(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "trails", "config.json")
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows has no Unix modes (Go reports 0666); the profile folder's ACL keeps the file private there
+	if fi, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("config %v %v", fi, err)
 	}
 	c, err := loadConfig(envOf(nil), path)
