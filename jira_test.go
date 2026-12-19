@@ -205,7 +205,7 @@ func TestPullRequestsAttachToBranches(t *testing.T) {
 	}
 	attachPRs(branches, prs)
 	// Two merges into develop collapse to the later one, #120.
-	merged := time.Date(2026, 11, 20, 10, 0, 0, 0, time.FixedZone("", 0)) // how time.Parse stores "+0000"
+	merged := parseUpdated("2026-11-20T10:00:00.000+0000") // its zone depends on the machine's, so parse it the same way
 	if got := branches[0].PRs; !reflect.DeepEqual(got, []PR{{Status: "MERGED", Target: "develop", URL: "https://bitbucket.org/pmmretail/mediamarkt/pull-requests/120", Updated: merged}}) {
 		t.Errorf("merged branch %v", got)
 	}
