@@ -25,6 +25,7 @@ func TestTicketDetailMarksAttachmentsByID(t *testing.T) {
 			para(`{"type":"text","text":"see "},{"type":"text","text":"docs","marks":[{"type":"strong"},{"type":"link","attrs":{"href":"https://d"}}]}`),
 			`{"type":"mediaSingle","content":[{"type":"media","attrs":{"alt":"a.png"}}]}`,
 			`{"type":"bulletList","content":[{"type":"listItem","content":[`+para(`{"type":"text","text":"one"}`)+`]}]}`,
+			`{"type":"mediaGroup","content":[{"type":"media","attrs":{"alt":"gone.png"}},{"type":"media","attrs":{"type":"external","alt":"ext.png","url":"https://x/i.png"}}]}`,
 		) + `,"comment":{"comments":[
 			{"author":{"displayName":"Ana"},"created":"2026-11-01T09:00:00.000+0000","body":` + doc(para(`{"type":"text","text":"first"}`)) + `},
 			{"author":{"displayName":"Bob"},"created":"2026-11-02T09:00:00.000+0000","body":` + doc(para(`{"type":"mediaInline","attrs":{"alt":"log.txt"}}`)) + `}]},
@@ -41,6 +42,9 @@ see [docs](https://d)
 [image: a.png, attachment 5]
 
 • one
+
+[attachment: gone.png, no ID]
+[ext.png](https://x/i.png)
 
 COMMENTS (2)
 
@@ -119,6 +123,45 @@ P00535-41-followup  repo pmmretail/ecomm-ui-bo  develop ·  main ◐
 `
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestTicketBranchesKeepsBranchesWhenPRLookupFails(t *testing.T) {
+	j := serveJira(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rest/api/3/issue/A-1":
+			w.Write([]byte(`{"id":"10041","key":"A-1","fields":{"summary":"List view","status":{"name":"In Progress"}}}`))
+		case r.URL.Query().Get("dataType") == "pullrequest":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			data, _ := os.ReadFile("testdata/dev-status-10041.json")
+			w.Write(data)
+		}
+	})
+	got, err := ticketBranches(j, Config{PRTargets: []string{"develop"}}, "A-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `A-1  In Progress: List view
+pull request lookup failed: Jira 500 on /rest/dev-status/latest/issue/detail
+bugfix/P00535-41-list-view-–-screen-size-issue  repo pmmretail/mediamarkt  develop ·
+P00535-41-followup  repo pmmretail/ecomm-ui-bo  develop ·
+`
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestGetAttachmentRefusesOversizedThumbnail(t *testing.T) {
+	j := serveJira(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/rest/api/3/attachment/thumbnail/") {
+			w.Write(append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 20<<20)...))
+			return
+		}
+		w.Write([]byte(`{"fields":{"attachment":[{"id":"5","filename":"a.png","mimeType":"image/png","thumbnail":"https://j/t/5"}]}}`))
+	})
+	if _, err := getAttachment(j, "A-1", "5"); err == nil || !strings.Contains(err.Error(), "more than 20 MiB") {
+		t.Errorf("got %v", err)
 	}
 }
 

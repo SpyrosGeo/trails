@@ -17,8 +17,9 @@ fail() {
 if ! (: </dev/tty) 2>/dev/null; then
 	say "No terminal to ask on, so nothing was installed. To install by hand:"
 	say "  1. download trails_<os>_<arch>.tar.gz from https://github.com/$repo/releases/latest"
-	say "  2. put the trails binary from it in $dest"
-	say "  3. run: trails setup"
+	say "  2. download checksums.txt from the same release and check the archive: sha256sum -c --ignore-missing checksums.txt"
+	say "  3. put the trails binary from the archive in $dest"
+	say "  4. run: trails setup"
 	exit 1
 fi
 
@@ -91,6 +92,8 @@ archive="trails_${os}_${arch}.tar.gz"
 url="https://github.com/$repo/releases/download/$tag"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT # dash runs the EXIT trap only on exit, not on a signal
+trap 'exit 143' TERM
 
 say "Downloading $archive…"
 curl -fsSL -o "$tmp/$archive" "$url/$archive" || fail "download failed: $url/$archive"

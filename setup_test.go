@@ -10,8 +10,9 @@ import (
 	"testing"
 )
 
-// fakeSetup runs configure with typed input, a Jira that accepts token "good", and records claude commands.
-func fakeSetup(t *testing.T, dir, input string, claude bool) (out string, runs []string, err error) {
+// fakeSetup runs configure with typed input, a Jira that accepts token "good", and records claude commands,
+// marking the quiet ones; addErr is what claude mcp add returns.
+func fakeSetup(t *testing.T, dir, input string, claude bool, addErr ...error) (out string, runs []string, err error) {
 	t.Helper()
 	var b strings.Builder
 	in := bufio.NewReader(strings.NewReader(input))
@@ -31,8 +32,15 @@ func fakeSetup(t *testing.T, dir, input string, claude bool) (out string, runs [
 			}
 			return "/bin/claude", nil
 		},
-		run: func(name string, args ...string) error {
-			runs = append(runs, name+" "+strings.Join(args, " "))
+		run: func(quiet bool, name string, args ...string) error {
+			cmd := name + " " + strings.Join(args, " ")
+			if quiet {
+				cmd = "(quiet) " + cmd
+			}
+			runs = append(runs, cmd)
+			if args[1] == "add" && len(addErr) > 0 {
+				return addErr[0]
+			}
 			return nil
 		},
 		exe: "/home/u/.local/bin/trails",
@@ -54,7 +62,7 @@ func TestSetupSavesLoginAndRegisters(t *testing.T) {
 	if err != nil || c.BaseURL != "https://x.atlassian.net" || c.Email != "me@x" || c.Token != "good" {
 		t.Errorf("saved %+v %v", c, err)
 	}
-	want := []string{"claude mcp remove -s user trails", "claude mcp add -s user trails -- /home/u/.local/bin/trails mcp"}
+	want := []string{"(quiet) claude mcp remove -s user trails", "claude mcp add -s user trails -- /home/u/.local/bin/trails mcp"}
 	if !reflect.DeepEqual(runs, want) {
 		t.Errorf("ran %q", runs)
 	}
@@ -121,5 +129,13 @@ func TestEnvWinsOverSavedLogin(t *testing.T) {
 	c, err := loadConfig(envOf(map[string]string{"JIRA_API_TOKEN": "env"}), path)
 	if err != nil || c.Token != "env" || c.Email != "file@x" || c.BaseURL != "https://file" {
 		t.Errorf("got %+v %v", c, err)
+	}
+}
+
+func TestSetupFailedAddSaysHowToRetry(t *testing.T) {
+	_, _, err := fakeSetup(t, t.TempDir(), "https://x\nme@x\ngood\n\n", true, errors.New("exit status 1"))
+	want := "claude mcp add: exit status 1; any earlier registration was removed, so to add it run: claude mcp add -s user trails -- /home/u/.local/bin/trails mcp"
+	if err == nil || err.Error() != want {
+		t.Errorf("got %v", err)
 	}
 }

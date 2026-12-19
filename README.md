@@ -78,7 +78,7 @@ claude mcp add -s user trails -- "$(command -v trails)" mcp
 
 ## Releases
 
-Commits on `master` follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` for a feature, `fix:` for a fix. release-please keeps a release PR open with the next version and changelog. Merging it tags the release. GoReleaser then tests the tagged commit and attaches Linux and macOS builds (amd64 and arm64) with `checksums.txt`, which is what the installer downloads.
+Commits on `master` follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` for a feature, `fix:` for a fix. release-please keeps a release PR open with the next version and changelog. Merging it tags the release. GoReleaser then tests the tagged commit and attaches Linux and macOS builds (amd64 and arm64) with `checksums.txt`, which is what the installer downloads. Until then the release is a draft, so the installer never finds one without files. The release PR's own checks wait for approval in the Actions tab, because a PR opened by Actions does not start workflows by itself; the tagged commit is tested before anything is built.
 
 ## Tests
 

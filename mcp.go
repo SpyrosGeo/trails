@@ -91,8 +91,14 @@ func ticketBranches(j *Jira, cfg Config, key string) (string, error) {
 	if target, ok := mismatch(&t, cfg); ok {
 		fmt.Fprintf(&b, "mismatch: status %q expects %s\n", t.Status, target)
 	}
-	if len(t.Branches) == 0 {
+	switch {
+	case t.BranchError != "":
+		fmt.Fprintf(&b, "branch lookup failed: %s\n", t.BranchError)
+	case len(t.Branches) == 0:
 		b.WriteString("no branches\n")
+	}
+	if t.PRError != "" {
+		fmt.Fprintf(&b, "pull request lookup failed: %s\n", t.PRError)
 	}
 	for i := range t.Branches {
 		br := &t.Branches[i]

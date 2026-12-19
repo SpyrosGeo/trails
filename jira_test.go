@@ -88,11 +88,11 @@ func TestBranchesFromDevStatus(t *testing.T) {
 	}
 }
 
-func TestUnauthorizedNamesEnvVars(t *testing.T) {
+func TestUnauthorizedPointsToSetup(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
 	defer srv.Close()
 	_, err := createJira(Config{BaseURL: srv.URL}, srv.Client()).SearchTickets("x")
-	if err == nil || !strings.Contains(err.Error(), "JIRA_EMAIL and JIRA_API_TOKEN") {
+	if err == nil || !strings.Contains(err.Error(), "run trails setup, or check JIRA_EMAIL and JIRA_API_TOKEN") {
 		t.Errorf("err %v", err)
 	}
 }

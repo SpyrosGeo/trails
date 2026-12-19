@@ -25,7 +25,7 @@ type setupEnv struct {
 	getenv   func(string) string
 	myself   func(Config) error // checks credentials against Jira
 	lookPath func(string) (string, error)
-	run      func(name string, args ...string) error
+	run      func(quiet bool, name string, args ...string) error // quiet discards the command's output
 	exe      string // absolute path of this binary, for the MCP registration
 }
 
@@ -55,9 +55,11 @@ func runSetup() error {
 			return err
 		},
 		lookPath: exec.LookPath,
-		run: func(name string, args ...string) error {
+		run: func(quiet bool, name string, args ...string) error {
 			cmd := exec.Command(name, args...)
-			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			if !quiet {
+				cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+			}
 			return cmd.Run()
 		},
 		exe: exe,
@@ -143,9 +145,9 @@ func register(e setupEnv) error {
 	if err != nil || !yes {
 		return err
 	}
-	e.run("claude", "mcp", "remove", "-s", "user", "trails") // fails when not registered yet, which is fine
-	if err := e.run("claude", args...); err != nil {
-		return fmt.Errorf("claude mcp add: %w", err)
+	e.run(true, "claude", "mcp", "remove", "-s", "user", "trails") // fails when not registered yet, which is fine
+	if err := e.run(false, "claude", args...); err != nil {
+		return fmt.Errorf("claude mcp add: %w; any earlier registration was removed, so to add it run: claude %s", err, strings.Join(args, " "))
 	}
 	fmt.Fprintln(e.out, "Registered. Restart Claude Code, or run /mcp, to load it.")
 	return nil

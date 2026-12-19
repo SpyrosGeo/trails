@@ -207,7 +207,7 @@ func (j *Jira) fetch(method, path string, data []byte) (*http.Response, error) {
 	}
 	res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized {
-		return nil, &JiraError{Msg: "Jira rejected credentials (401): check JIRA_EMAIL and JIRA_API_TOKEN", Status: 401}
+		return nil, &JiraError{Msg: "Jira rejected the login (401): run trails setup, or check JIRA_EMAIL and JIRA_API_TOKEN if you set them", Status: 401}
 	}
 	return nil, &JiraError{Msg: fmt.Sprintf("Jira %d on %s", res.StatusCode, strings.SplitN(path, "?", 2)[0]), Status: res.StatusCode}
 }
@@ -408,8 +408,12 @@ func (j *Jira) Attachment(key, id string) (a attachment, data []byte, mime strin
 		return a, nil, "", err
 	}
 	defer res.Body.Close()
-	if data, err = io.ReadAll(io.LimitReader(res.Body, 20<<20)); err != nil {
+	const maxImage = 20 << 20
+	if data, err = io.ReadAll(io.LimitReader(res.Body, maxImage+1)); err != nil {
 		return a, nil, "", &JiraError{Msg: fmt.Sprintf("reading attachment %s: %v", id, err)}
+	}
+	if len(data) > maxImage {
+		return a, nil, "", &JiraError{Msg: fmt.Sprintf("attachment %s: Jira sent more than 20 MiB for its thumbnail", id)}
 	}
 	mime = http.DetectContentType(data) // the bytes, not the upload's mimeType: the thumbnail may be re-encoded
 	if !strings.HasPrefix(mime, "image/") {
@@ -418,7 +422,7 @@ func (j *Jira) Attachment(key, id string) (a attachment, data []byte, mime strin
 	return a, data, mime, nil
 }
 
-// Ticket fetches one ticket with its branches and pull requests.
+// Ticket fetches one ticket with its branches and pull requests; BranchError or PRError says when a lookup failed.
 func (j *Jira) Ticket(key string) (Ticket, error) {
 	var issue struct {
 		ID     string `json:"id"`
@@ -432,17 +436,12 @@ func (j *Jira) Ticket(key string) (Ticket, error) {
 		return Ticket{}, err
 	}
 	t := Ticket{ID: issue.ID, Key: issue.Key, Summary: stripControl(issue.Fields.Summary), Status: issue.Fields.Status.Name, StatusCategory: issue.Fields.Status.Category.Key}
-	branches, err := j.Branches(t.ID)
+	// As in the app, a failed branch or PR lookup is recorded on the ticket instead of failing it.
+	ts, err := loadTickets(func(string) ([]Ticket, error) { return []Ticket{t}, nil }, j.Branches, j.PullRequests, "")
 	if err != nil {
 		return t, err
 	}
-	prs, err := j.PullRequests(t.ID)
-	if err != nil {
-		return t, err
-	}
-	attachPRs(branches, prs)
-	t.Branches = branches
-	return t, nil
+	return ts[0], nil
 }
 
 // Transitions lists the transitions Jira offers for a ticket in its current status.
@@ -665,13 +664,18 @@ func (w *adfWriter) node(n adf) {
 		if name == "" {
 			name = "attachment"
 		}
-		if w.ids && file.ID != "" {
+		switch {
+		case w.ids && file.ID != "":
 			kind := "file"
 			if strings.HasPrefix(file.MimeType, "image/") {
 				kind = "image"
 			}
 			w.write("["+kind+": "+name+", attachment "+file.ID+"]", "")
-		} else {
+		case w.ids && link != "": // an external image, which Claude may be able to open
+			w.write(name, link)
+		case w.ids:
+			w.write("[attachment: "+name+", no ID]", "")
+		default:
 			w.write("["+name+"]", link)
 		}
 		if n.Type == "media" {

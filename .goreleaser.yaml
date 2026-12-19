@@ -19,5 +19,7 @@ checksum:
 # release-please writes the changelog and creates the release; this only adds the files.
 changelog:
   disable: true
+# release-please makes a draft, so /releases/latest never shows a release without files; this publishes it.
 release:
   mode: keep-existing
+  draft: false
