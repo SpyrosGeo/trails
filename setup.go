@@ -26,7 +26,7 @@ type setupEnv struct {
 	myself   func(Config) error // checks credentials against Jira
 	lookPath func(string) (string, error)
 	run      func(quiet bool, name string, args ...string) error // quiet discards the command's output
-	exe      string // absolute path of this binary, for the MCP registration
+	exe      string                                              // absolute path of this binary, for the MCP registration
 }
 
 func runSetup() error {
@@ -69,12 +69,7 @@ func runSetup() error {
 // configure asks for the Jira login, checks it, saves it, and offers to register the MCP server with Claude Code.
 func configure(e setupEnv) error {
 	path, old := configPaths(e.getenv)
-	from := path
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		if _, err := os.Stat(old); err == nil {
-			from = old
-		}
-	}
+	from := configPath(e.getenv)
 	raw, err := readRawConfig(from)
 	if err != nil {
 		return err

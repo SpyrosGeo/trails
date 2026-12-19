@@ -1164,10 +1164,15 @@ func (m model) branchLines(row Row, width int, lines *[]string) (at int) {
 }
 
 // wrapLines wraps ticket text to width, keeping each line's indent on the lines it wraps to.
+// prefix starts the line's first wrapped line: its indent, with the list marker in place of the indent's end.
+func (l Line) prefix() string {
+	return strings.TrimSuffix(l.Indent, strings.Repeat(" ", lipgloss.Width(l.Mark))) + l.Mark
+}
+
 func wrapLines(ls []Line, width int) []string {
 	var out []string
 	for _, l := range ls {
-		prefix := strings.TrimSuffix(l.Indent, strings.Repeat(" ", lipgloss.Width(l.Mark))) + l.Mark
+		prefix := l.prefix()
 		style := lipgloss.NewStyle().Width(max(10, width-lipgloss.Width(l.Indent)))
 		for _, s := range strings.Split(style.Render(l.Text), "\n") {
 			out = append(out, dim.Render(prefix)+s)

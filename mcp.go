@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -127,8 +126,7 @@ var osc8 = regexp.MustCompile("\x1b]8;;([^\x07]*)\x07(.*?)\x1b]8;;\x07")
 func markdown(ls []Line) string {
 	var b strings.Builder
 	for _, l := range ls {
-		prefix := strings.TrimSuffix(l.Indent, strings.Repeat(" ", lipgloss.Width(l.Mark))) + l.Mark // as wrapLines does
-		b.WriteString(strings.TrimRight(prefix+ansi.Strip(osc8.ReplaceAllString(l.Text, "[$2]($1)")), " ") + "\n")
+		b.WriteString(strings.TrimRight(l.prefix()+ansi.Strip(osc8.ReplaceAllString(l.Text, "[$2]($1)")), " ") + "\n")
 	}
 	return b.String()
 }
