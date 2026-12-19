@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keeps one branch-tui in the herdr workspace "tickets".
+# Keeps one copy of trails running in the herdr workspace "tickets".
 # start: run it there unless it already runs. jump: the same, then focus it.
 set -euo pipefail
 
@@ -12,12 +12,12 @@ flock 9 2>/dev/null || true # macOS has no flock
 
 workspace=$("$herdr" workspace list | jq -r --arg l "$label" 'first(.result.workspaces[] | select(.label == $l) | .workspace_id) // empty')
 
-# find_pane prints the tab and pane that runs branch-tui ("running") or waits at a prompt ("idle").
+# find_pane prints the tab and pane that runs trails ("running") or waits at a prompt ("idle").
 find_pane() {
 	"$herdr" pane list --workspace "$workspace" | jq -r '.result.panes[] | "\(.tab_id) \(.pane_id)"' |
 		while read -r tab pane; do
 			info=$("$herdr" pane process-info --pane "$pane" </dev/null) || continue
-			state=$(jq -r '.result.process_info | if any(.foreground_processes[]; .name == "branch-tui") then "running"
+			state=$(jq -r '.result.process_info | if any(.foreground_processes[]; .name == "trails") then "running"
 				elif .foreground_process_group_id == .shell_pid then "idle" else "other" end' <<<"$info")
 			if [ "$state" = "$1" ]; then
 				echo "$tab $pane"
@@ -44,7 +44,7 @@ if [ -z "$found" ]; then
 	fi
 	[ -n "$found" ] || found=$(jq -r '.result | "\(.tab.tab_id) \(.root_pane.pane_id)"' <<<"$created")
 	# Quitting closes the pane; a failed start leaves the shell open with the error.
-	"$herdr" pane run "${found#* }" "branch-tui && exit" >/dev/null
+	"$herdr" pane run "${found#* }" "trails && exit" >/dev/null
 fi
 
 if [ "${1:-start}" = jump ]; then

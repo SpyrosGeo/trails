@@ -1,4 +1,4 @@
-# Branch TUI
+# Trails
 
 A terminal view of the user's Jira tickets with their Bitbucket branches and pull requests, plus quick actions on them.
 
@@ -21,6 +21,10 @@ _Avoid_: State, column
 **Transition**:
 A move that takes a ticket from its current status to another one; only the transitions Jira offers for that ticket are possible.
 _Avoid_: Status change, status update
+
+**Attachment**:
+A file uploaded to a ticket, such as a screenshot; images in a description or comment are attachments shown inline.
+_Avoid_: File (alone), media, image (when any file is meant)
 
 **Assignee**:
 The single user responsible for a ticket; a ticket may have none.

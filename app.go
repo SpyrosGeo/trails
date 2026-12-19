@@ -1077,7 +1077,9 @@ func (m model) branchPane(row Row, width int) (lines []string, at int) {
 	}
 	add(wrapLines(d.detail.Description, width)...)
 	add("", bold.Render(fmt.Sprintf("COMMENTS (%d)", len(d.detail.Comments))))
-	for i, c := range d.detail.Comments {
+	comments := slices.Clone(d.detail.Comments)
+	slices.Reverse(comments) // newest first
+	for i, c := range comments {
 		if i > 0 {
 			add("")
 		}

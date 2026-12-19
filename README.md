@@ -1,21 +1,24 @@
-# branch-tui
+# trails
 
 Keyboard-driven terminal UI listing your open (not Done) Jira tickets, grouped by status, with the Bitbucket branches, description and comments of the selected one beside them.
 
-## Setup
+## Install
+
+On Linux, macOS or WSL:
 
 ```sh
-go mod tidy && go install .   # installs the `branch-tui` command
+curl -fsSL https://raw.githubusercontent.com/SpyrosGeo/trails/master/install.sh | sh
 ```
 
-Secrets come from the environment ([create an API token](https://id.atlassian.com/manage-profile/security/api-tokens)):
+The installer shows the version, platform and destination (`~/.local/bin/trails`) and asks before it changes anything. It checks the download against the release's SHA-256 checksums, then runs `trails setup`. Run it again to upgrade.
 
-```sh
-export JIRA_EMAIL=you@example.com
-export JIRA_API_TOKEN=...
-```
+`trails setup` asks for your Jira URL, email and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), checks them with Jira, and saves them to `~/.config/trails/config.json`. That file is readable only by you, and it holds the token in plain text. Setup then offers to register the [MCP server](#mcp-server) with Claude Code. Run `trails setup` again to change any of them; Enter keeps the current value.
 
-Non-secret settings live in `~/.config/branch-tui/config.json` (all optional except `baseUrl`, which can also be `JIRA_BASE_URL`):
+With Go installed, `go install github.com/SpyrosGeo/trails@latest` works too; `trails version` then says `dev`.
+
+## Config
+
+`~/.config/trails/config.json` holds the login from `trails setup` and these optional settings. `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` win over the saved values when set. A config at the old `~/.config/branch-tui/config.json` is still read, and `trails setup` moves it.
 
 ```json
 {
@@ -36,7 +39,7 @@ Status groups are ordered by Jira's status category (in progress, to do, others,
 
 ## Inside herdr
 
-The plugin in `herdr/` keeps one `branch-tui` running in a [herdr](https://herdr.dev) workspace called `tickets`, and starts it again after a herdr restart. It needs herdr 0.8.2, `jq`, `branch-tui` on your shell's `PATH`, and the Jira variables set by your shell's startup file.
+The plugin in `herdr/` keeps one `trails` running in a [herdr](https://herdr.dev) workspace called `tickets`, and starts it again after a herdr restart. It needs herdr 0.8.2, `jq`, a clone of this repo, `trails` on your shell's `PATH`, and `trails setup` done.
 
 ```sh
 herdr plugin link "$PWD/herdr"
@@ -51,11 +54,31 @@ last_pane = "prefix+backtick"          # back to where you were
 [[keys.command]]
 key = "prefix+t"                       # go to the tickets, starting them if needed
 type = "plugin_action"
-command = "branch-tui.tickets.jump"
+command = "trails.tickets.jump"
 description = "tickets"
 ```
 
 `q` quits the app and closes its workspace; `prefix+t` brings it back. If the app cannot start, its workspace stays open and shows the error. The plugin finds its workspace by the name `tickets`, so do not rename it.
+
+## MCP server
+
+`trails mcp` serves read-only Jira tools to Claude over stdio, using the same login and config as the app. It fills gaps in the Atlassian MCP: Claude can look at images attached to a ticket, and see its branches. Search, edits and transitions stay with the Atlassian MCP.
+
+`trails setup` registers it for you. By hand:
+
+```sh
+claude mcp add -s user trails -- "$(command -v trails)" mcp
+```
+
+| Tool | Returns |
+| --- | --- |
+| `ticket_detail(key)` | description and comments as markdown, oldest comment first; each attachment in the text shows as `[image: a.png, attachment 10023]`, and all of them are listed at the end |
+| `get_attachment(key, id)` | an image, scaled to at most 2000px, for Claude to look at; any other file only by name, type and size |
+| `ticket_branches(key)` | the ticket's status, a mismatch line if `statusTargets` flags one, and each branch with its `prTargets` marks (`✓ ◐ ·`) and pull requests |
+
+## Releases
+
+Commits on `master` follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` for a feature, `fix:` for a fix. release-please keeps a release PR open with the next version and changelog. Merging it tags the release. GoReleaser then tests the tagged commit and attaches Linux and macOS builds (amd64 and arm64) with `checksums.txt`, which is what the installer downloads.
 
 ## Tests
 

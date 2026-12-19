@@ -29,6 +29,8 @@ type Config struct {
 
 type fileConfig struct {
 	BaseURL       string            `json:"baseUrl"`
+	Email         string            `json:"email"`
+	Token         string            `json:"token"`
 	JQL           string            `json:"jql"`
 	Keymap        map[string]string `json:"keymap"`
 	PRTargets     []string          `json:"prTargets"`
@@ -40,13 +42,25 @@ var DefaultPRTargets = []string{"master", "uat", "qa"}
 
 const DefaultJQL = `assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC`
 
+// configPath is trails' config file, or the one from before the rename while only that one exists.
 func configPath(getenv func(string) string) string {
+	path, old := configPaths(getenv)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(old); err == nil {
+			return old // shortcut: drop this fallback once teammates have run setup after the rename
+		}
+	}
+	return path
+}
+
+// configPaths is where the config lives, and where it lived when the app was called branch-tui.
+func configPaths(getenv func(string) string) (path, old string) {
 	dir := getenv("XDG_CONFIG_HOME")
 	if dir == "" {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".config")
 	}
-	return filepath.Join(dir, "branch-tui", "config.json")
+	return filepath.Join(dir, "trails", "config.json"), filepath.Join(dir, "branch-tui", "config.json")
 }
 
 func readFileConfig(path string) (fileConfig, error) {
@@ -64,30 +78,30 @@ func readFileConfig(path string) (fileConfig, error) {
 	return c, nil
 }
 
-// loadConfig takes secrets only from env; the config file holds non-secret settings.
+// loadConfig reads the config file; JIRA_BASE_URL, JIRA_EMAIL and JIRA_API_TOKEN win over it when set.
 func loadConfig(getenv func(string) string, path string) (Config, error) {
 	file, err := readFileConfig(path)
 	if err != nil {
 		return Config{}, err
 	}
-	baseURL := getenv("JIRA_BASE_URL")
-	if baseURL == "" {
-		baseURL = file.BaseURL
+	pick := func(env, inFile string) string {
+		if v := getenv(env); v != "" {
+			return v
+		}
+		return inFile
 	}
-	baseURL = strings.TrimRight(baseURL, "/")
+	baseURL := strings.TrimRight(pick("JIRA_BASE_URL", file.BaseURL), "/")
+	email, token := pick("JIRA_EMAIL", file.Email), pick("JIRA_API_TOKEN", file.Token)
 	var missing []string
-	if baseURL == "" {
-		missing = append(missing, fmt.Sprintf(`JIRA_BASE_URL (or "baseUrl" in %s)`, path))
-	}
-	for _, k := range []string{"JIRA_EMAIL", "JIRA_API_TOKEN"} {
-		if getenv(k) == "" {
-			missing = append(missing, k)
+	for _, m := range []struct{ value, env, key string }{{baseURL, "JIRA_BASE_URL", "baseUrl"}, {email, "JIRA_EMAIL", "email"}, {token, "JIRA_API_TOKEN", "token"}} {
+		if m.value == "" {
+			missing = append(missing, fmt.Sprintf("%s (or %q in %s)", m.env, m.key, path))
 		}
 	}
 	if len(missing) > 0 {
-		return Config{}, fmt.Errorf("missing configuration: %s", strings.Join(missing, ", "))
+		return Config{}, fmt.Errorf("missing configuration: %s; run `trails setup`", strings.Join(missing, ", "))
 	}
-	c := Config{BaseURL: baseURL, Email: getenv("JIRA_EMAIL"), Token: getenv("JIRA_API_TOKEN"), JQL: file.JQL, Keymap: file.Keymap, PRTargets: file.PRTargets,
+	c := Config{BaseURL: baseURL, Email: email, Token: token, JQL: file.JQL, Keymap: file.Keymap, PRTargets: file.PRTargets,
 		StatusOrder: file.StatusOrder, StatusTargets: file.StatusTargets}
 	if c.JQL == "" {
 		c.JQL = DefaultJQL

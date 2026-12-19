@@ -37,10 +37,11 @@ type Ticket struct {
 	PRError     string
 }
 
-// Detail is a ticket's description and comments, fetched on demand.
+// Detail is a ticket's description, comments and attachments, fetched on demand.
 type Detail struct {
 	Description []Line
-	Comments    []Comment // newest first
+	Comments    []Comment // oldest first, as Jira sends them
+	Attachments []attachment
 }
 
 type Comment struct {

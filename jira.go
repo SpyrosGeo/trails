@@ -151,6 +151,7 @@ type attachment struct {
 	Content   string `json:"content"`   // download URL
 	Thumbnail string `json:"thumbnail"` // also set on videos, as a still frame
 	MimeType  string `json:"mimeType"`
+	Size      int64  `json:"size"`
 }
 
 func (a attachment) url() string {
@@ -178,6 +179,20 @@ func (j *Jira) do(method, path string, body, out any) error {
 			return &JiraError{Msg: err.Error()}
 		}
 	}
+	res, err := j.fetch(method, path, data)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// fetch sends the request, retrying once when rate limited, and turns failures into a JiraError.
+// On success the caller closes the body.
+func (j *Jira) fetch(method, path string, data []byte) (*http.Response, error) {
 	res, err := j.send(method, path, data)
 	if err == nil && res.StatusCode == http.StatusTooManyRequests { // rate limited: wait as told, then retry once
 		res.Body.Close()
@@ -185,19 +200,16 @@ func (j *Jira) do(method, path string, body, out any) error {
 		res, err = j.send(method, path, data)
 	}
 	if err != nil {
-		return &JiraError{Msg: fmt.Sprintf("Network error reaching %s: %v", j.baseURL, err)}
+		return nil, &JiraError{Msg: fmt.Sprintf("Network error reaching %s: %v", j.baseURL, err)}
 	}
-	defer res.Body.Close()
+	if res.StatusCode >= 200 && res.StatusCode <= 299 {
+		return res, nil
+	}
+	res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized {
-		return &JiraError{Msg: "Jira rejected credentials (401): check JIRA_EMAIL and JIRA_API_TOKEN", Status: 401}
+		return nil, &JiraError{Msg: "Jira rejected credentials (401): check JIRA_EMAIL and JIRA_API_TOKEN", Status: 401}
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return &JiraError{Msg: fmt.Sprintf("Jira %d on %s", res.StatusCode, strings.SplitN(path, "?", 2)[0]), Status: res.StatusCode}
-	}
-	if out == nil {
-		return nil
-	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return nil, &JiraError{Msg: fmt.Sprintf("Jira %d on %s", res.StatusCode, strings.SplitN(path, "?", 2)[0]), Status: res.StatusCode}
 }
 
 func (j *Jira) send(method, path string, data []byte) (*http.Response, error) {
@@ -297,9 +309,12 @@ func parseUpdated(s string) time.Time {
 	return time.Time{}
 }
 
-// IssueDetail fetches a ticket's description and comments.
+// IssueDetail fetches a ticket's description, comments and attachments.
 // shortcut: uses the comments embedded in the issue (Jira caps that list); page /comment if long threads get cut.
-func (j *Jira) IssueDetail(key string) (Detail, error) {
+func (j *Jira) IssueDetail(key string) (Detail, error) { return j.issueDetail(key, false) }
+
+// issueDetail with ids set marks each attachment in the text by its ID instead of linking it.
+func (j *Jira) issueDetail(key string, ids bool) (Detail, error) {
 	var data issueResponse
 	if err := j.get(issuePath(key)+"?fields=description,comment,attachment", &data); err != nil {
 		return Detail{}, err
@@ -324,11 +339,10 @@ func (j *Jira) IssueDetail(key string) (Detail, error) {
 			}
 		}
 	}
-	d := Detail{Description: adfLines(data.Fields.Description, files)}
+	d := Detail{Description: adfLines(data.Fields.Description, files, ids), Attachments: data.Fields.Attachment}
 	for _, c := range data.Fields.Comment.Comments {
-		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfLines(c.Body, files)})
+		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfLines(c.Body, files, ids)})
 	}
-	slices.Reverse(d.Comments) // Jira sends the oldest first
 	return d, nil
 }
 
@@ -372,6 +386,64 @@ func (j *Jira) mediaIDs(as []attachment) []string {
 }
 
 func issuePath(key string) string { return "/rest/api/3/issue/" + url.PathEscape(key) }
+
+// Attachment finds the file id on ticket key and, when it is an image with a thumbnail, fetches it at most 2000px wide.
+// Data is nil for any other file.
+func (j *Jira) Attachment(key, id string) (a attachment, data []byte, mime string, err error) {
+	var issue issueResponse
+	if err := j.get(issuePath(key)+"?fields=attachment", &issue); err != nil {
+		return a, nil, "", err
+	}
+	i := slices.IndexFunc(issue.Fields.Attachment, func(a attachment) bool { return a.ID == id })
+	if i < 0 {
+		return a, nil, "", &JiraError{Msg: fmt.Sprintf("%s has no attachment %s", key, id)}
+	}
+	a = issue.Fields.Attachment[i]
+	if a.Thumbnail == "" || !strings.HasPrefix(a.MimeType, "image/") {
+		return a, nil, "", nil
+	}
+	path := "/rest/api/3/attachment/thumbnail/" + url.PathEscape(id) + "?redirect=false&width=2000&height=2000"
+	res, err := j.fetch("GET", path, nil)
+	if err != nil {
+		return a, nil, "", err
+	}
+	defer res.Body.Close()
+	if data, err = io.ReadAll(io.LimitReader(res.Body, 20<<20)); err != nil {
+		return a, nil, "", &JiraError{Msg: fmt.Sprintf("reading attachment %s: %v", id, err)}
+	}
+	mime = http.DetectContentType(data) // the bytes, not the upload's mimeType: the thumbnail may be re-encoded
+	if !strings.HasPrefix(mime, "image/") {
+		return a, nil, "", &JiraError{Msg: fmt.Sprintf("attachment %s: Jira sent %s, not an image", id, mime)}
+	}
+	return a, data, mime, nil
+}
+
+// Ticket fetches one ticket with its branches and pull requests.
+func (j *Jira) Ticket(key string) (Ticket, error) {
+	var issue struct {
+		ID     string `json:"id"`
+		Key    string `json:"key"`
+		Fields struct {
+			Summary string     `json:"summary"`
+			Status  jiraStatus `json:"status"`
+		} `json:"fields"`
+	}
+	if err := j.get(issuePath(key)+"?fields=summary,status", &issue); err != nil {
+		return Ticket{}, err
+	}
+	t := Ticket{ID: issue.ID, Key: issue.Key, Summary: stripControl(issue.Fields.Summary), Status: issue.Fields.Status.Name, StatusCategory: issue.Fields.Status.Category.Key}
+	branches, err := j.Branches(t.ID)
+	if err != nil {
+		return t, err
+	}
+	prs, err := j.PullRequests(t.ID)
+	if err != nil {
+		return t, err
+	}
+	attachPRs(branches, prs)
+	t.Branches = branches
+	return t, nil
+}
 
 // Transitions lists the transitions Jira offers for a ticket in its current status.
 func (j *Jira) Transitions(key string) ([]Transition, error) {
@@ -466,6 +538,7 @@ func stripControl(s string) string {
 // adfWriter turns ADF into lines: one per block, a blank one between top-level blocks.
 type adfWriter struct {
 	files  map[string]attachment // by filename and, where looked up, by media ID
+	ids    bool                  // mark attachments by ID instead of linking them
 	lines  []Line
 	open   bool   // the last line still takes text
 	indent string // of the enclosing lists and quotes
@@ -473,8 +546,8 @@ type adfWriter struct {
 	style  lipgloss.Style
 }
 
-func adfLines(n adf, files map[string]attachment) []Line {
-	w := adfWriter{files: files, style: lipgloss.NewStyle()}
+func adfLines(n adf, files map[string]attachment, ids bool) []Line {
+	w := adfWriter{files: files, ids: ids, style: lipgloss.NewStyle()}
 	w.node(n)
 	blank := func(l Line) bool { return l.Mark == "" && strings.TrimSpace(l.Text) == "" }
 	for len(w.lines) > 0 && blank(w.lines[0]) {
@@ -592,7 +665,15 @@ func (w *adfWriter) node(n adf) {
 		if name == "" {
 			name = "attachment"
 		}
-		w.write("["+name+"]", link)
+		if w.ids && file.ID != "" {
+			kind := "file"
+			if strings.HasPrefix(file.MimeType, "image/") {
+				kind = "image"
+			}
+			w.write("["+kind+": "+name+", attachment "+file.ID+"]", "")
+		} else {
+			w.write("["+name+"]", link)
+		}
 		if n.Type == "media" {
 			w.open = false
 		}

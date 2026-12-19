@@ -325,7 +325,7 @@ func TestTextStructureAndWrapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := wrapLines(adfLines(n, nil), 14)
+	lines := wrapLines(adfLines(n, nil, false), 14)
 	var got []string
 	for _, l := range lines {
 		got = append(got, strings.TrimRight(ansi.Strip(l), " "))
@@ -335,7 +335,7 @@ func TestTextStructureAndWrapping(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 	// Every wrapped line must open and close its own link, or the other pane becomes part of it.
-	for _, l := range wrapLines(adfLines(n, nil)[len(adfLines(n, nil))-1:], 10) {
+	for _, l := range wrapLines(adfLines(n, nil, false)[len(adfLines(n, nil, false))-1:], 10) {
 		if strings.Count(l, "\x1b]8;;https://d") != 1 || strings.Count(l, "\x1b]8;;\x07") != 1 {
 			t.Errorf("link not closed on its line: %q", l)
 		}
