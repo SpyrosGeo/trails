@@ -23,19 +23,18 @@ func TestScreenshot(t *testing.T) {
 	if dir == "" {
 		t.Skip("set TRAILS_SCREENSHOT=<dir> to write the README screenshot")
 	}
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(termenv.Ascii)
+	prev := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.ANSI) // 16 colors: the only SGR colors cellStyle reads
+	defer lipgloss.SetColorProfile(prev)
 
+	cfg := Config{BaseURL: "https://example.atlassian.net", PRTargets: []string{"master", "uat", "qa"}, StatusTargets: map[string]string{"Ready for QA": "qa"}}
 	none := func(string) error { return nil }
-	actions, err := withKeymap([]Action{
-		copyBranch(none), copyTicket("https://example.atlassian.net", none), openTicket("https://example.atlassian.net", none),
-		openBitbucket(none), transitionTicket("", nil, nil, nil, none), assignTicket(nil, nil, nil), openPR(nil, none), newBranch(none),
-	}, nil)
+	actions, err := withKeymap(appActions(cfg, createJira(cfg, nil), none, none), nil) // no action runs, so Jira is never called
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := newModel(func() ([]Ticket, error) { return demoTickets(), nil }, actions)
-	m.cfg = Config{PRTargets: []string{"master", "uat", "qa"}, StatusTargets: map[string]string{"Ready for QA": "qa"}}
+	m.cfg = cfg
 	m.loadDetail = func(string) (Detail, error) { return demoDetail(), nil }
 	tm := send(send(m, tea.WindowSizeMsg{Width: 150, Height: 28}), m.Init()())
 	tm = send(tm, dwellMsg{tm.(model).dwellSeq}) // the description loads once the cursor rests
@@ -46,7 +45,7 @@ func TestScreenshot(t *testing.T) {
 }
 
 func demoTickets() []Ticket {
-	day := func(d int) time.Time { return time.Date(time.Now().Year(), 12, d, 10, 0, 0, 0, time.UTC) }
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 10, 0, 0, 0, time.UTC) } // fixed, like the comment dates, so a rerun draws the same picture
 	me := &User{AccountID: "me", Name: "You"}
 	return []Ticket{
 		{ID: "1", Key: "SHOP-142", Summary: "Checkout total rounds VAT twice", Status: "In Progress", StatusCategory: "indeterminate", Type: "Bug", Assignee: me, Mine: true,
@@ -105,7 +104,7 @@ func ansiSVG(screen, title string) string {
 	for i, c := range []string{"#ff5f57", "#febc2e", "#28c840"} {
 		fmt.Fprintf(&b, `<circle cx="%d" cy="20" r="6" fill="%s"/>`, 22+i*20, c)
 	}
-	fmt.Fprintf(&b, `<text x="%.0f" y="24" fill="#565f89" font-family="sans-serif" font-size="13" text-anchor="middle">%s</text>`+"\n", w/2, title)
+	fmt.Fprintf(&b, `<text x="%.0f" y="24" fill="#565f89" font-family="sans-serif" font-size="13" text-anchor="middle">%s</text>`+"\n", w/2, xmlEscape(title))
 	b.WriteString(`<g font-family="'JetBrains Mono','Fira Code',Menlo,Consolas,monospace" font-size="14" xml:space="preserve">` + "\n")
 
 	for row, line := range lines {
@@ -232,18 +231,7 @@ func (st cellStyle) apply(params string) cellStyle {
 			st.bg = n - 100 + 8
 		case n == 49:
 			st.bg = -1
-		case (n == 38 || n == 48) && i+2 < len(ps) && ps[i+1] == "5": // 256-color: the first 16 map onto the palette
-			c, _ := strconv.Atoi(ps[i+2])
-			if c > 15 {
-				c = 7
-			}
-			if n == 38 {
-				st.fg = c
-			} else {
-				st.bg = c
-			}
-			i += 2
-		}
+		} // 256-color and truecolor codes (38;5, 38;2, …) are not read: the test pins lipgloss to the 16-color profile
 	}
 	return st
 }

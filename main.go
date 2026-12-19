@@ -52,16 +52,7 @@ func main() {
 		}
 		return ts, err
 	}
-	actions, err := withKeymap([]Action{
-		copyBranch(writeClipboard),
-		copyTicket(cfg.BaseURL, writeClipboard),
-		openTicket(cfg.BaseURL, openBrowser),
-		openBitbucket(openBrowser),
-		transitionTicket(cfg.BaseURL, cfg.StatusTargets, jira.Transitions, jira.Transition, openBrowser),
-		assignTicket(jira.AssignableUsers, jira.Myself, jira.Assign),
-		openPR(cfg.PRTargets, openBrowser),
-		newBranch(openBrowser),
-	}, cfg.Keymap)
+	actions, err := withKeymap(appActions(cfg, jira, writeClipboard, openBrowser), cfg.Keymap)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "trails: %v\n", err)
 		os.Exit(1)
@@ -77,5 +68,19 @@ func main() {
 	if _, err := tea.NewProgram(m, tea.WithAltScreen()).Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "trails: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+// appActions is every action in the order the footer and help list them; the README screenshot draws the same list.
+func appActions(cfg Config, jira *Jira, copy, open func(string) error) []Action {
+	return []Action{
+		copyBranch(copy),
+		copyTicket(cfg.BaseURL, copy),
+		openTicket(cfg.BaseURL, open),
+		openBitbucket(open),
+		transitionTicket(cfg.BaseURL, cfg.StatusTargets, jira.Transitions, jira.Transition, open),
+		assignTicket(jira.AssignableUsers, jira.Myself, jira.Assign),
+		openPR(cfg.PRTargets, open),
+		newBranch(open),
 	}
 }
