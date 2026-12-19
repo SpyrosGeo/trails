@@ -15,6 +15,9 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type JiraError struct {
@@ -128,8 +131,7 @@ func (n adf) href() string {
 
 type issueResponse struct {
 	Fields struct {
-		Summary     string `json:"summary"`
-		Description adf    `json:"description"`
+		Description adf `json:"description"`
 		Comment     struct {
 			Comments []struct {
 				Author struct {
@@ -299,7 +301,7 @@ func parseUpdated(s string) time.Time {
 // shortcut: uses the comments embedded in the issue (Jira caps that list); page /comment if long threads get cut.
 func (j *Jira) IssueDetail(key string) (Detail, error) {
 	var data issueResponse
-	if err := j.get(issuePath(key)+"?fields=summary,description,comment,attachment", &data); err != nil {
+	if err := j.get(issuePath(key)+"?fields=description,comment,attachment", &data); err != nil {
 		return Detail{}, err
 	}
 	// Media nodes carry no URL and not the attachment's ID. Their alt is usually its filename, which costs no request.
@@ -322,10 +324,11 @@ func (j *Jira) IssueDetail(key string) (Detail, error) {
 			}
 		}
 	}
-	d := Detail{Key: key, Summary: stripControl(data.Fields.Summary), Description: adfText(data.Fields.Description, files)}
+	d := Detail{Description: adfLines(data.Fields.Description, files)}
 	for _, c := range data.Fields.Comment.Comments {
-		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfText(c.Body, files)})
+		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfLines(c.Body, files)})
 	}
+	slices.Reverse(d.Comments) // Jira sends the oldest first
 	return d, nil
 }
 
@@ -356,7 +359,7 @@ func (j *Jira) mediaIDs(as []attachment) []string {
 			defer func() { <-slots }()
 			res, err := noFollow.send("GET", "/rest/api/3/attachment/content/"+url.PathEscape(a.ID), nil)
 			if err != nil {
-				return // the popup still works, this file just shows no URL
+				return // the text still shows, this file just has no link
 			}
 			res.Body.Close()
 			if _, rest, ok := strings.Cut(res.Header.Get("Location"), "/file/"); ok {
@@ -460,42 +463,125 @@ func stripControl(s string) string {
 	}, s)
 }
 
-// adfText flattens ADF to plain text: one line per block, a blank line between top-level blocks.
-// files holds attachments by filename and, where looked up, by media ID.
-func adfText(n adf, files map[string]attachment) string {
-	var b strings.Builder
-	writeADF(&b, n, files)
-	return strings.TrimSpace(b.String())
+// adfWriter turns ADF into lines: one per block, a blank one between top-level blocks.
+type adfWriter struct {
+	files  map[string]attachment // by filename and, where looked up, by media ID
+	lines  []Line
+	open   bool   // the last line still takes text
+	indent string // of the enclosing lists and quotes
+	mark   string // list marker waiting for its item's first line
+	style  lipgloss.Style
 }
 
-func writeADF(b *strings.Builder, n adf, files map[string]attachment) {
-	endLine := func() {
-		if s := b.String(); s != "" && !strings.HasSuffix(s, "\n") {
-			b.WriteString("\n")
+func adfLines(n adf, files map[string]attachment) []Line {
+	w := adfWriter{files: files, style: lipgloss.NewStyle()}
+	w.node(n)
+	blank := func(l Line) bool { return l.Mark == "" && strings.TrimSpace(l.Text) == "" }
+	for len(w.lines) > 0 && blank(w.lines[0]) {
+		w.lines = w.lines[1:]
+	}
+	for len(w.lines) > 0 && blank(w.lines[len(w.lines)-1]) {
+		w.lines = w.lines[:len(w.lines)-1]
+	}
+	return w.lines
+}
+
+func (w *adfWriter) startLine() {
+	if !w.open {
+		w.lines = append(w.lines, Line{Indent: w.indent, Mark: w.mark})
+		w.open, w.mark = true, ""
+	}
+}
+
+// newline ends the line; with none open it leaves a blank one.
+func (w *adfWriter) newline() {
+	w.startLine()
+	w.open = false
+}
+
+// write appends s, as a clickable link when href is set.
+func (w *adfWriter) write(s, href string) {
+	for i, part := range strings.Split(stripControl(s), "\n") {
+		if i > 0 {
+			w.newline()
+		}
+		if part == "" {
+			continue
+		}
+		w.startLine()
+		text := &w.lines[len(w.lines)-1].Text
+		switch {
+		case href == "":
+			*text += w.style.Render(part)
+		case !isWebURL(href) && !strings.HasPrefix(href, "mailto:"):
+			*text += w.style.Render(part + " (" + stripControl(href) + ")") // nothing safe to click, so show it
+		default:
+			if isWebURL(part) {
+				part = ansi.Truncate(bareURL(part), 60, "…")
+			}
+			*text += ansi.SetHyperlink(linkTarget(href)) + w.style.Underline(true).Render(part) + ansi.ResetHyperlink()
 		}
 	}
+}
+
+// linkTarget escapes what a terminal hyperlink may not hold: it takes printable ASCII only.
+func linkTarget(href string) string {
+	var b strings.Builder
+	for _, c := range []byte(stripControl(href)) {
+		if c <= ' ' || c >= 0x7f {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// nested writes n's children with a deeper indent, the first line carrying mark.
+func (w *adfWriter) nested(n adf, indent, mark string) {
+	if w.mark != "" { // a list right inside a list item: give the outer marker its own line
+		w.newline()
+	}
+	outer := w.indent
+	w.indent, w.mark = outer+indent, mark
+	w.children(n)
+	if w.mark != "" { // empty item
+		w.newline()
+	}
+	w.indent = outer
+}
+
+func (w *adfWriter) children(n adf) {
+	for _, c := range n.Content {
+		w.node(c)
+	}
+	w.open = false
+}
+
+func (w *adfWriter) node(n adf) {
+	attr := func(k string) string { s, _ := n.Attrs[k].(string); return s }
+	outer := w.style
 	switch n.Type {
 	case "text":
-		b.WriteString(stripControl(n.Text))
-		return
+		w.write(n.Text, n.href())
 	case "hardBreak":
-		b.WriteString("\n")
-		return
-	case "mention", "emoji", "inlineCard", "blockCard", "embedCard", "status":
-		for _, k := range []string{"text", "url", "shortName"} {
-			if s, ok := n.Attrs[k].(string); ok && s != "" {
-				b.WriteString(stripControl(s))
-				return
-			}
+		w.newline()
+	case "mention", "emoji", "status":
+		text := attr("text")
+		if text == "" {
+			text = attr("shortName")
 		}
-		return
+		w.write(text, "")
+	case "inlineCard":
+		w.write(attr("url"), attr("url"))
+	case "blockCard", "embedCard":
+		w.write(attr("url"), attr("url"))
+		w.open = false
 	case "media", "mediaInline":
-		name, _ := n.Attrs["alt"].(string)
-		link, _ := n.Attrs["url"].(string) // set on external images only
-		id, _ := n.Attrs["id"].(string)
-		file, ok := files[id]
+		name, link := attr("alt"), attr("url") // url is set on external images only
+		file, ok := w.files[attr("id")]
 		if !ok {
-			file = files[name]
+			file = w.files[name]
 		}
 		if link == "" {
 			link = file.url()
@@ -506,62 +592,53 @@ func writeADF(b *strings.Builder, n adf, files map[string]attachment) {
 		if name == "" {
 			name = "attachment"
 		}
-		b.WriteString(stripControl("[" + name + "]"))
-		if link != "" {
-			b.WriteString(" " + stripControl(link))
+		w.write("["+name+"]", link)
+		if n.Type == "media" {
+			w.open = false
 		}
-		return
 	case "rule":
-		endLine()
-		b.WriteString("────\n")
-		return
-	case "listItem":
-		b.WriteString("• ")
-	case "orderedList":
-		// shortcut: numbers from 1 and ignores attrs.order; nested lists are not indented.
-		for i, item := range n.Content {
-			endLine()
-			fmt.Fprintf(b, "%d. ", i+1)
-			for _, c := range item.Content {
-				writeADF(b, c, files)
-			}
+		w.write("────", "")
+		w.open = false
+	case "bulletList":
+		for _, item := range n.Content {
+			w.nested(item, "  ", "• ")
 		}
-		endLine()
-		return
+	case "orderedList":
+		first := 1
+		if o, ok := n.Attrs["order"].(float64); ok {
+			first = int(o)
+		}
+		for i, item := range n.Content {
+			mark := fmt.Sprintf("%d. ", first+i)
+			w.nested(item, strings.Repeat(" ", len(mark)), mark)
+		}
+	case "blockquote":
+		w.nested(n, "│ ", "")
+	case "heading":
+		w.style = w.style.Bold(true)
+		w.children(n)
+	case "codeBlock":
+		w.style = w.style.Faint(true)
+		w.children(n)
 	case "doc":
 		for _, c := range n.Content {
-			writeADF(b, c, files)
-			endLine()
-			b.WriteString("\n")
+			before := len(w.lines)
+			w.node(c)
+			w.open = false
+			if len(w.lines) > before { // an empty paragraph adds no second blank line
+				w.newline()
+			}
 		}
-		return
+	default:
+		w.children(n)
 	}
-	linkStart := b.Len()
-	for i, c := range n.Content {
-		href := c.href()
-		if i == 0 || n.Content[i-1].href() != href {
-			linkStart = b.Len()
-		}
-		writeADF(b, c, files)
-		// A link with mixed formatting spans several nodes: write its URL once, after the last.
-		if href != "" && (i == len(n.Content)-1 || n.Content[i+1].href() != href) &&
-			bareURL(b.String()[linkStart:]) != bareURL(href) {
-			b.WriteString(" (" + href + ")")
-		}
-		switch c.Type {
-		case "media", "blockCard", "embedCard":
-			endLine()
-		}
-	}
-	if n.Type != "" {
-		endLine()
-	}
+	w.style = outer
 }
 
-// bareURL drops the parts people leave out when they write an address, to tell whether a link's text already shows it.
+// bareURL drops the parts of an address that people leave out when they write it.
 func bareURL(s string) string {
 	s = strings.TrimSuffix(strings.TrimSpace(s), "/")
-	for _, scheme := range []string{"mailto:", "https://", "http://"} {
+	for _, scheme := range []string{"https://", "http://"} {
 		s = strings.TrimPrefix(s, scheme)
 	}
 	return s

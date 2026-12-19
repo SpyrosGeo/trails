@@ -28,7 +28,6 @@ func main() {
 	actions, err := withKeymap([]Action{
 		copyBranch(writeClipboard),
 		copyTicket(cfg.BaseURL, writeClipboard),
-		showDetail(jira.IssueDetail),
 		openTicket(cfg.BaseURL, openBrowser),
 		openBitbucket(openBrowser),
 		transitionTicket(cfg.BaseURL, cfg.StatusTargets, jira.Transitions, jira.Transition, openBrowser),
@@ -42,6 +41,12 @@ func main() {
 	}
 	m := newModel(load, actions)
 	m.cfg = cfg
+	m.loadDetail = jira.IssueDetail
+	for id := range cfg.Keymap {
+		if why, gone := removedActions[id]; gone {
+			m.status = statusMsg{fmt.Sprintf("keymap: %q no longer exists, %s; remove it from the config", id, why), true}
+		}
+	}
 	if _, err := tea.NewProgram(m, tea.WithAltScreen()).Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "branch-tui: %v\n", err)
 		os.Exit(1)

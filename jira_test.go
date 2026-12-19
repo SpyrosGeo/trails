@@ -2,16 +2,20 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func serveFixture(t *testing.T, h func(w http.ResponseWriter, r *http.Request) string) *Jira {
@@ -277,7 +281,7 @@ func TestAttachPRsMatchesRepo(t *testing.T) {
 
 func TestIssueDetailFlattensADF(t *testing.T) {
 	j := serveFixture(t, func(w http.ResponseWriter, r *http.Request) string {
-		if r.URL.Path != "/rest/api/3/issue/A-1" || r.URL.Query().Get("fields") != "summary,description,comment,attachment" {
+		if r.URL.Path != "/rest/api/3/issue/A-1" || r.URL.Query().Get("fields") != "description,comment,attachment" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
 		return "issue-detail.json"
@@ -286,40 +290,87 @@ func TestIssueDetailFlattensADF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Detail{Key: "A-1", Summary: "Login page", Description: "Hello @Ana\nsecond line]0;pwned\n\n1. first\n2. second\n\n• one\n• two",
-		Comments: []Comment{{Author: "Bob", Created: "2026-11-20T10:05:00.000+0000", Body: "looks good"}}}
+	want := Detail{Description: []Line{{Text: "Hello @Ana"}, {Text: "second line]0;pwned"}, {},
+		{Indent: "   ", Mark: "1. ", Text: "first"}, {Indent: "   ", Mark: "2. ", Text: "second"}, {},
+		{Indent: "  ", Mark: "• ", Text: "one"}, {Indent: "  ", Mark: "• ", Text: "two"}},
+		Comments: []Comment{{Author: "Bob", Created: "2026-11-20T10:05:00.000+0000", Body: []Line{{Text: "looks good"}}}}}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("got %#v", d)
 	}
 }
 
-func TestIssueDetailShowsImageAndLinkURLs(t *testing.T) {
+var hyperlink = regexp.MustCompile("\x1b]8;;([^\x07]+)\x07(.*?)\x1b]8;;\x07")
+
+// plain joins lines, with hyperlinks as <text|url>.
+func plain(ls []Line) string {
+	var out []string
+	for _, l := range ls {
+		out = append(out, l.Mark+hyperlink.ReplaceAllString(l.Text, "<$2|$1>"))
+	}
+	return strings.Join(out, "\n")
+}
+
+func TestTextStructureAndWrapping(t *testing.T) {
+	var n adf
+	err := json.Unmarshal([]byte(`{"type":"doc","content":[
+		{"type":"paragraph"},
+		{"type":"orderedList","attrs":{"order":9},"content":[{"type":"listItem","content":[
+			{"type":"paragraph","content":[{"type":"text","text":"alpha beta gamma"}]},
+			{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"nested"}]}]},{"type":"listItem"}]}]}]},
+		{"type":"paragraph"},
+		{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"quoted words wrap"}]}]},
+		{"type":"codeBlock","content":[{"type":"text","text":"a\n\n  b"}]},
+		{"type":"paragraph","content":[{"type":"text","text":"a linked text","marks":[{"type":"link","attrs":{"href":"https://d"}}]}]}
+	]}`), &n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := wrapLines(adfLines(n, nil), 14)
+	var got []string
+	for _, l := range lines {
+		got = append(got, strings.TrimRight(ansi.Strip(l), " "))
+	}
+	want := []string{"9. alpha beta", "   gamma", "   • nested", "   •", "", "│ quoted words", "│ wrap", "", "a", "", "  b", "", "a linked text"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q", got)
+	}
+	// Every wrapped line must open and close its own link, or the other pane becomes part of it.
+	for _, l := range wrapLines(adfLines(n, nil)[len(adfLines(n, nil))-1:], 10) {
+		if strings.Count(l, "\x1b]8;;https://d") != 1 || strings.Count(l, "\x1b]8;;\x07") != 1 {
+			t.Errorf("link not closed on its line: %q", l)
+		}
+	}
+}
+
+func TestIssueDetailLinksImagesAndURLs(t *testing.T) {
 	link := func(text, href string) string {
 		return `{"type":"text","text":"` + text + `","marks":[{"type":"strong"},{"type":"link","attrs":{"href":"` + href + `"}}]}`
 	}
 	media := func(attrs string) string { return `{"type":"media","attrs":{` + attrs + `}}` }
 	for _, tc := range []struct{ name, block, content, want string }{
-		{"image", "mediaSingle", media(`"alt":"a.png"`), "[a.png] https://j/1"},
-		{"image then caption", "mediaSingle", media(`"alt":"a.png"`) + `,{"type":"caption","content":[{"type":"text","text":"cap"}]}`, "[a.png] https://j/1\ncap"},
-		{"viewable image", "mediaSingle", media(`"alt":"view.png"`), "[view.png] https://j/t/5?width=2000&height=2000"},
-		{"video", "mediaSingle", media(`"alt":"v.webm"`), "[v.webm] https://j/6"},
-		{"group", "mediaGroup", media(`"alt":"a.png"`) + "," + media(`"alt":"gone.png"`), "[a.png] https://j/1\n[gone.png]"},
+		{"image", "mediaSingle", media(`"alt":"a.png"`), "<[a.png]|https://j/1>"},
+		{"image then caption", "mediaSingle", media(`"alt":"a.png"`) + `,{"type":"caption","content":[{"type":"text","text":"cap"}]}`, "<[a.png]|https://j/1>\ncap"},
+		{"viewable image", "mediaSingle", media(`"alt":"view.png"`), "<[view.png]|https://j/t/5?width=2000&height=2000>"},
+		{"video", "mediaSingle", media(`"alt":"v.webm"`), "<[v.webm]|https://j/6>"},
+		{"group", "mediaGroup", media(`"alt":"a.png"`) + "," + media(`"alt":"gone.png"`), "<[a.png]|https://j/1>\n[gone.png]"},
 		{"duplicate filename", "mediaSingle", media(`"alt":"dup.png"`), "[dup.png]"},
-		{"duplicate filename, by media ID", "mediaSingle", media(`"alt":"dup.png","id":"m-3"`), "[dup.png] https://j/3"},
-		{"no name, by media ID", "mediaSingle", media(`"id":"m-1"`), "[a.png] https://j/1"},
-		{"edited name, by media ID", "mediaSingle", media(`"alt":"login","id":"m-1"`), "[login] https://j/1"},
+		{"duplicate filename, by media ID", "mediaSingle", media(`"alt":"dup.png","id":"m-3"`), "<[dup.png]|https://j/3>"},
+		{"no name, by media ID", "mediaSingle", media(`"id":"m-1"`), "<[a.png]|https://j/1>"},
+		{"edited name, by media ID", "mediaSingle", media(`"alt":"login","id":"m-1"`), "<[login]|https://j/1>"},
 		{"unknown media ID", "mediaSingle", media(`"id":"m-9"`), "[attachment]"},
-		{"external, no name", "mediaSingle", media(`"type":"external","url":"https://x/i.png"`), "[attachment] https://x/i.png"},
-		{"inline", "paragraph", `{"type":"text","text":"see "},{"type":"mediaInline","attrs":{"alt":"a.png"}},{"type":"text","text":" ok"}`, "see [a.png] https://j/1 ok"},
-		{"hidden link", "paragraph", link("docs", "https://d") + `,{"type":"text","text":" ok"}`, "docs (https://d) ok"},
-		{"visible link", "paragraph", link("https://d", "https://d/"), "https://d"},
-		{"visible email", "paragraph", link("a@b.c", "mailto:a@b.c"), "a@b.c"},
-		{"visible domain", "paragraph", link("www.x.com", "https://www.x.com/"), "www.x.com"},
-		{"block card then text", "expand", `{"type":"blockCard","attrs":{"url":"https://c"}},{"type":"paragraph","content":[{"type":"text","text":"next"}]}`, "https://c\nnext"},
-		{"embed card then text", "expand", `{"type":"embedCard","attrs":{"url":"https://c"}},{"type":"paragraph","content":[{"type":"text","text":"next"}]}`, "https://c\nnext"},
-		{"link over two nodes", "paragraph", link("do", "https://d") + "," + link("cs", "https://d"), "docs (https://d)"},
-		{"adjacent links", "paragraph", link("a", "https://x") + "," + link("b", "https://y"), "a (https://x)b (https://y)"},
-		{"control characters", "paragraph", link("x", `https://d\u001b]0;`), "x (https://d]0;)"},
+		{"external, no name", "mediaSingle", media(`"type":"external","url":"https://x/i.png"`), "<[attachment]|https://x/i.png>"},
+		{"inline", "paragraph", `{"type":"text","text":"see "},{"type":"mediaInline","attrs":{"alt":"a.png"}},{"type":"text","text":" ok"}`, "see <[a.png]|https://j/1> ok"},
+		{"hidden link", "paragraph", link("docs", "https://d") + `,{"type":"text","text":" ok"}`, "<docs|https://d> ok"},
+		{"visible link", "paragraph", link("https://d", "https://d/"), "<d|https://d/>"},
+		{"visible email", "paragraph", link("a@b.c", "mailto:a@b.c"), "<a@b.c|mailto:a@b.c>"},
+		{"visible domain", "paragraph", link("www.x.com", "https://www.x.com/"), "<www.x.com|https://www.x.com/>"},
+		{"block card then text", "expand", `{"type":"blockCard","attrs":{"url":"https://c"}},{"type":"paragraph","content":[{"type":"text","text":"next"}]}`, "<c|https://c>\nnext"},
+		{"embed card then text", "expand", `{"type":"embedCard","attrs":{"url":"https://c"}},{"type":"paragraph","content":[{"type":"text","text":"next"}]}`, "<c|https://c>\nnext"},
+		{"link over two nodes", "paragraph", link("do", "https://d") + "," + link("cs", "https://d"), "<do|https://d><cs|https://d>"},
+		{"adjacent links", "paragraph", link("a", "https://x") + "," + link("b", "https://y"), "<a|https://x><b|https://y>"},
+		{"unsafe link", "paragraph", link("x", "file:///etc/passwd"), "x (file:///etc/passwd)"},
+		{"greek link", "paragraph", link("x", "https://d/Μ α"), "<x|https://d/%CE%9C%20%CE%B1>"},
+		{"control characters", "paragraph", link("x", `https://d\u001b]0;`), "<x|https://d]0;>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := `{"type":"doc","content":[{"type":"` + tc.block + `","content":[` + tc.content + `]}]}`
@@ -346,8 +397,8 @@ func TestIssueDetailShowsImageAndLinkURLs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d.Description != tc.want || d.Comments[0].Body != tc.want {
-				t.Errorf("description %q, comment %q, want %q", d.Description, d.Comments[0].Body, tc.want)
+			if desc, body := plain(d.Description), plain(d.Comments[0].Body); desc != tc.want || body != tc.want {
+				t.Errorf("description %q, comment %q, want %q", desc, body, tc.want)
 			}
 		})
 	}

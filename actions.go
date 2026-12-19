@@ -17,11 +17,10 @@ import (
 
 type ActionContext struct {
 	Ticket *Ticket
-	Branch *Branch // nil on a ticket row
+	Branch *Branch // the selected branch; always set for an OnBranch action, else nil outside the branch pane
 	Choice int     // index into the options Choose or Pick offered; -1 when there were none or text was typed
 	Text   string  // what the user typed after choosing "Other…"
 	Notify func(msg string)
-	Show   func(d Detail) // opens the detail popup once the action finishes
 	// SetStatus shows the ticket in the new status once the action finishes, without a reload.
 	SetStatus func(status, category string)
 	// SetAssignee shows the new assignee once the action finishes; mine is false when the ticket left the user.
@@ -30,13 +29,13 @@ type ActionContext struct {
 	Pick func(title string, options []string, other bool, then func(ActionContext) error)
 }
 
-// Target says which rows an action is meant for.
+// Target says what an action is meant for.
 type Target int
 
 const (
-	// OnTicket actions act on the row's ticket; on a branch row, on its ticket.
+	// OnTicket actions act on the selected ticket, from either pane.
 	OnTicket Target = iota
-	// OnBranch actions act on one branch; on a ticket row they ask which one (Choose: chooseBranch).
+	// OnBranch actions act on one branch; on a ticket with several, the branch pane opens to pick one (model.act).
 	OnBranch
 )
 
@@ -47,33 +46,10 @@ type Action struct {
 	Label string
 	Short string // footer label, one or two words
 	On    Target
-	Safe  bool // runs while another action is busy: no Jira writes and nothing that opens a popup
+	Safe  bool // runs while another action is busy: no Jira writes
 	// Choose, when set, runs first and lists options; one option runs directly, more open the picker.
 	Choose func(t *Ticket, b *Branch) (title string, options []string, err error)
 	Run    func(ctx ActionContext) error
-}
-
-// rowBranches is the branch on a branch row, or every branch of the ticket on a ticket row.
-func rowBranches(t *Ticket, b *Branch) []*Branch {
-	if b != nil {
-		return []*Branch{b}
-	}
-	var out []*Branch
-	for i := range t.Branches {
-		out = append(out, &t.Branches[i])
-	}
-	return out
-}
-
-func chooseBranch(t *Ticket, b *Branch) (string, []string, error) {
-	var opts []string
-	for _, x := range rowBranches(t, b) {
-		opts = append(opts, x.Repo+" "+x.Name)
-	}
-	if len(opts) == 0 {
-		return "", nil, errors.New(t.Key + " has no branch")
-	}
-	return "Branch for " + t.Key, opts, nil
 }
 
 // isWebURL keeps OS openers away from file paths or other schemes that might come back from dev-status.
@@ -134,15 +110,14 @@ func newBranch(open func(string) error) Action {
 
 func openBitbucket(open func(string) error) Action {
 	return Action{
-		ID:     "open-bitbucket",
-		Key:    "b",
-		Label:  "view in Bitbucket",
-		Short:  "view",
-		On:     OnBranch,
-		Safe:   true,
-		Choose: chooseBranch,
+		ID:    "open-bitbucket",
+		Key:   "b",
+		Label: "view in Bitbucket",
+		Short: "view",
+		On:    OnBranch,
+		Safe:  true,
 		Run: func(c ActionContext) error {
-			b := rowBranches(c.Ticket, c.Branch)[c.Choice]
+			b := c.Branch
 			u, err := bitbucketURL(b)
 			if err != nil {
 				return err
@@ -191,15 +166,14 @@ func writeClipboard(text string) error {
 
 func copyBranch(copy func(string) error) Action {
 	return Action{
-		ID:     "copy-branch",
-		Key:    "y",
-		Label:  "copy branch",
-		Short:  "branch",
-		On:     OnBranch,
-		Safe:   true,
-		Choose: chooseBranch,
+		ID:    "copy-branch",
+		Key:   "y",
+		Label: "copy branch",
+		Short: "branch",
+		On:    OnBranch,
+		Safe:  true,
 		Run: func(c ActionContext) error {
-			b := rowBranches(c.Ticket, c.Branch)[c.Choice]
+			b := c.Branch
 			if err := copy(b.Name); err != nil {
 				return err
 			}
@@ -251,38 +225,28 @@ func openTicket(baseURL string, open func(string) error) Action {
 	}
 }
 
-func showDetail(fetch func(key string) (Detail, error)) Action {
-	return Action{
-		ID:    "show-detail",
-		Key:   "s",
-		Label: "show description and comments",
-		Short: "detail",
-		Run: func(c ActionContext) error {
-			d, err := fetch(c.Ticket.Key)
-			if err != nil {
-				return err
-			}
-			c.Show(d)
-			return nil
-		},
-	}
-}
-
 // reservedKeys are the navigation keys handled before actions in model.key; an action bound to one never runs.
 var reservedKeys = map[string]bool{
 	"q": true, "j": true, "k": true, "g": true, "G": true, "/": true, "?": true, "r": true,
 	"h": true, "l": true, " ": true, "enter": true, "esc": true, "up": true, "down": true,
-	"left": true, "right": true, "ctrl+c": true,
+	"left": true, "right": true, "ctrl+c": true, "ctrl+d": true, "ctrl+u": true, "pgdown": true, "pgup": true,
 }
 
 // renamedActions maps old action IDs to current ones, so existing keymaps keep working.
 var renamedActions = map[string]string{"copy-url": "copy-ticket"}
+
+// removedActions maps the IDs of dropped actions to what replaced them. A keymap may still name them: the binding is
+// ignored and main shows a note.
+var removedActions = map[string]string{"show-detail": "the branch pane shows the description"}
 
 // withKeymap applies the configured bindings and rejects unknown action IDs, reserved keys and duplicates.
 func withKeymap(actions []Action, keymap map[string]string) ([]Action, error) {
 	var problems []string
 	renamed := map[string]string{}
 	for id, k := range keymap {
+		if _, gone := removedActions[id]; gone {
+			continue
+		}
 		if n, ok := renamedActions[id]; ok {
 			if _, both := keymap[n]; both {
 				problems = append(problems, fmt.Sprintf("%q is the old name of %q; keep one", id, n))
@@ -314,9 +278,6 @@ func withKeymap(actions []Action, keymap map[string]string) ([]Action, error) {
 		}
 		if reservedKeys[a.Key] {
 			problems = append(problems, fmt.Sprintf("%s: %q is a navigation key", a.ID, a.Key))
-		}
-		if a.ID == "show-detail" && popupKeys[a.Key] && !reservedKeys[a.Key] {
-			problems = append(problems, fmt.Sprintf("%s: %q is a popup key, so it could not close the popup", a.ID, a.Key))
 		}
 		if other, ok := byKey[a.Key]; ok {
 			problems = append(problems, fmt.Sprintf("%s and %s are both bound to %q", other, a.ID, a.Key))
@@ -483,15 +444,14 @@ func targetLabels(b *Branch, targets []string) []string {
 
 func openPR(targets []string, open func(string) error) Action {
 	return Action{
-		ID:     "open-pr",
-		Key:    "p",
-		Label:  "new PR → target",
-		Short:  "new PR",
-		On:     OnBranch,
-		Safe:   true,
-		Choose: chooseBranch,
+		ID:    "open-pr",
+		Key:   "p",
+		Label: "new PR → target",
+		Short: "new PR",
+		On:    OnBranch,
+		Safe:  true,
 		Run: func(c ActionContext) error {
-			b := rowBranches(c.Ticket, c.Branch)[c.Choice]
+			b := c.Branch
 			c.Pick("Target branch for "+b.Name, targetLabels(b, targets), true, func(c ActionContext) error {
 				target := c.Text
 				if target == "" {

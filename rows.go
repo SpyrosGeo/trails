@@ -6,15 +6,19 @@ import (
 	"strings"
 )
 
-// Row is a group title when Ticket is nil, a ticket row when Branch is nil, else a branch row.
-// Group is the status name on every row so actions like folding can find the row's group.
+// noBranchGroup holds the tickets without a branch, whatever their status; it comes last and starts folded.
+const noBranchGroup = "No branch"
+
+// Row is a line of the ticket pane: a group title when Ticket is nil, else a ticket.
+// Group is set on every row so actions like folding can find the row's group.
 type Row struct {
 	Group    string
 	Category string // group title only: the status category of the group's first ticket
 	Count    int    // group title only: tickets shown in the group
-	Folded   bool   // group title: tickets hidden; ticket row: branches hidden
+	Folded   bool   // group title only: tickets hidden
 	Ticket   *Ticket
-	Branch   *Branch
+	Branches []*Branch // the ticket's branches that match the filter, together by repo, finished ones last in each
+	Branch   *Branch   // the branch an action runs on; buildRows leaves it nil
 }
 
 // statusRank puts the configured statusOrder first, then in-progress, to-do, unknown and done categories,
@@ -83,9 +87,8 @@ func filterTerms(filter string) (string, []func(*Branch) bool) {
 	return strings.Join(text, " "), terms
 }
 
-// buildRows groups tickets by status. A group or ticket with a filter match is unfolded while the filter is set.
-// collapsed holds ticket keys whose branches are hidden; only tickets with more than one branch collapse.
-func buildRows(tickets []Ticket, filter string, folded, collapsed map[string]bool, cfg Config) []Row {
+// buildRows groups tickets by status. A group with a filter match is unfolded while the filter is set.
+func buildRows(tickets []Ticket, filter string, folded map[string]bool, cfg Config) []Row {
 	text, terms := filterTerms(filter)
 	f := strings.ToLower(text)
 	hit := func(s ...string) bool {
@@ -103,30 +106,42 @@ func buildRows(tickets []Ticket, filter string, folded, collapsed map[string]boo
 	for i := range tickets {
 		t := &tickets[i]
 		ticketHit := hit(t.Key, t.Summary)
-		var branches []Row
+		var branches []*Branch
 		for j := range t.Branches {
 			b := &t.Branches[j]
 			if !slices.ContainsFunc(terms, func(term func(*Branch) bool) bool { return !term(b) }) && (ticketHit || hit(b.Repo, b.Name)) {
-				branches = append(branches, Row{Group: t.Status, Ticket: t, Branch: b})
+				branches = append(branches, b)
 			}
 		}
 		sort.SliceStable(branches, func(a, b int) bool {
-			return !finished(branches[a].Branch, cfg.PRTargets) && finished(branches[b].Branch, cfg.PRTargets)
+			return !finished(branches[a], cfg.PRTargets) && finished(branches[b], cfg.PRTargets)
 		})
+		repos := map[string]int{} // repo -> order of appearance
+		for _, b := range branches {
+			if _, ok := repos[b.Repo]; !ok {
+				repos[b.Repo] = len(repos)
+			}
+		}
+		sort.SliceStable(branches, func(a, b int) bool { return repos[branches[a].Repo] < repos[branches[b].Repo] })
 		if (!ticketHit || len(terms) > 0) && len(branches) == 0 {
 			continue
 		}
-		if _, ok := groups[t.Status]; !ok {
-			order = append(order, t.Status)
-			category[t.Status] = t.StatusCategory
+		group := t.Status
+		if len(t.Branches) == 0 && t.BranchError == "" {
+			group = noBranchGroup
 		}
-		isCollapsed := collapsed[t.Key] && len(t.Branches) > 1 && filter == ""
-		groups[t.Status] = append(groups[t.Status], Row{Group: t.Status, Ticket: t, Folded: isCollapsed})
-		if !isCollapsed {
-			groups[t.Status] = append(groups[t.Status], branches...)
+		if _, ok := groups[group]; !ok {
+			order = append(order, group)
+			if group != noBranchGroup {
+				category[group] = t.StatusCategory
+			}
 		}
+		groups[group] = append(groups[group], Row{Group: group, Ticket: t, Branches: branches})
 	}
 	sort.SliceStable(order, func(a, b int) bool {
+		if (order[a] == noBranchGroup) != (order[b] == noBranchGroup) {
+			return order[b] == noBranchGroup
+		}
 		ra, rb := statusRank(order[a], category[order[a]], cfg.StatusOrder), statusRank(order[b], category[order[b]], cfg.StatusOrder)
 		if ra != rb {
 			return ra < rb
@@ -136,14 +151,8 @@ func buildRows(tickets []Ticket, filter string, folded, collapsed map[string]boo
 
 	var rows []Row
 	for _, g := range order {
-		count := 0
-		for _, r := range groups[g] {
-			if r.Branch == nil {
-				count++
-			}
-		}
 		isFolded := folded[g] && filter == ""
-		rows = append(rows, Row{Group: g, Category: category[g], Count: count, Folded: isFolded})
+		rows = append(rows, Row{Group: g, Category: category[g], Count: len(groups[g]), Folded: isFolded})
 		if !isFolded {
 			rows = append(rows, groups[g]...)
 		}

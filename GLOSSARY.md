@@ -28,6 +28,18 @@ _Avoid_: Owner, user
 
 ### Interaction
 
+**Ticket pane**:
+The left side of the screen, listing tickets grouped by status.
+_Avoid_: List (alone), sidebar
+
+**Branch pane**:
+The right side of the screen, showing the selected ticket and its branches.
+_Avoid_: Popup, detail view
+
+**No branch group**:
+The group at the bottom of the ticket pane that holds every ticket without a branch, whatever its status.
+_Avoid_: Backlog, empty tickets
+
 **Action**:
 A named operation the user runs on the selected ticket or branch, such as copying a branch name or transitioning a ticket.
 _Avoid_: Command, shortcut

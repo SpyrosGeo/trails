@@ -37,18 +37,23 @@ type Ticket struct {
 	PRError     string
 }
 
-// Detail is a ticket's description and comments as plain text, fetched on demand.
+// Detail is a ticket's description and comments, fetched on demand.
 type Detail struct {
-	Key         string
-	Summary     string
-	Description string
-	Comments    []Comment
+	Description []Line
+	Comments    []Comment // newest first
 }
 
 type Comment struct {
 	Author  string
 	Created string // as Jira sends it, e.g. 2026-11-20T10:00:00.000+0000
-	Body    string
+	Body    []Line
+}
+
+// Line is one line of ticket text before wrapping. Text may hold styles and terminal hyperlinks.
+type Line struct {
+	Indent string // starts every wrapped line
+	Mark   string // list marker; replaces the end of Indent on the first wrapped line
+	Text   string
 }
 
 // Transition is a move Jira offers from a ticket's current status to the status To.
