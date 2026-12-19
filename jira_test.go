@@ -277,7 +277,7 @@ func TestAttachPRsMatchesRepo(t *testing.T) {
 
 func TestIssueDetailFlattensADF(t *testing.T) {
 	j := serveFixture(t, func(w http.ResponseWriter, r *http.Request) string {
-		if r.URL.Path != "/rest/api/3/issue/A-1" || r.URL.Query().Get("fields") != "summary,description,comment" {
+		if r.URL.Path != "/rest/api/3/issue/A-1" || r.URL.Query().Get("fields") != "summary,description,comment,attachment" {
 			t.Errorf("unexpected request %s", r.URL)
 		}
 		return "issue-detail.json"
@@ -290,6 +290,46 @@ func TestIssueDetailFlattensADF(t *testing.T) {
 		Comments: []Comment{{Author: "Bob", Created: "2026-11-20T10:05:00.000+0000", Body: "looks good"}}}
 	if !reflect.DeepEqual(d, want) {
 		t.Errorf("got %#v", d)
+	}
+}
+
+func TestIssueDetailShowsImageAndLinkURLs(t *testing.T) {
+	link := func(text, href string) string {
+		return `{"type":"text","text":"` + text + `","marks":[{"type":"strong"},{"type":"link","attrs":{"href":"` + href + `"}}]}`
+	}
+	media := func(attrs string) string { return `{"type":"media","attrs":{` + attrs + `}}` }
+	for _, tc := range []struct{ name, block, content, want string }{
+		{"image", "mediaSingle", media(`"alt":"a.png"`), "[a.png] https://j/1"},
+		{"image then caption", "mediaSingle", media(`"alt":"a.png"`) + `,{"type":"caption","content":[{"type":"text","text":"cap"}]}`, "[a.png] https://j/1\ncap"},
+		{"group", "mediaGroup", media(`"alt":"a.png"`) + "," + media(`"alt":"gone.png"`), "[a.png] https://j/1\n[gone.png]"},
+		{"duplicate filename", "mediaSingle", media(`"alt":"dup.png"`), "[dup.png]"},
+		{"external, no name", "mediaSingle", media(`"type":"external","url":"https://x/i.png"`), "[attachment] https://x/i.png"},
+		{"inline", "paragraph", `{"type":"text","text":"see "},{"type":"mediaInline","attrs":{"alt":"a.png"}},{"type":"text","text":" ok"}`, "see [a.png] https://j/1 ok"},
+		{"hidden link", "paragraph", link("docs", "https://d") + `,{"type":"text","text":" ok"}`, "docs (https://d) ok"},
+		{"visible link", "paragraph", link("https://d", "https://d/"), "https://d"},
+		{"link over two nodes", "paragraph", link("do", "https://d") + "," + link("cs", "https://d"), "docs (https://d)"},
+		{"adjacent links", "paragraph", link("a", "https://a") + "," + link("b", "https://b"), "a (https://a)b (https://b)"},
+		{"control characters", "paragraph", link("x", `https://d\u001b]0;`), "x (https://d]0;)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := `{"type":"doc","content":[{"type":"` + tc.block + `","content":[` + tc.content + `]}]}`
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.Contains(r.URL.Query().Get("fields"), "attachment") {
+					t.Errorf("attachment not requested: %s", r.URL)
+				}
+				w.Write([]byte(`{"fields":{"description":` + doc + `,"comment":{"comments":[{"body":` + doc + `}]},"attachment":[
+					{"filename":"a.png","content":"https://j/1"},
+					{"filename":"dup.png","content":"https://j/2"},{"filename":"dup.png","content":"https://j/3"},{"filename":"dup.png","content":"https://j/4"}]}}`))
+			}))
+			defer srv.Close()
+			d, err := createJira(Config{BaseURL: srv.URL}, srv.Client()).IssueDetail("A-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Description != tc.want || d.Comments[0].Body != tc.want {
+				t.Errorf("description %q, comment %q, want %q", d.Description, d.Comments[0].Body, tc.want)
+			}
+		})
 	}
 }
 

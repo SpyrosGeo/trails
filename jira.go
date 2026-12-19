@@ -109,6 +109,20 @@ type adf struct {
 	Text    string         `json:"text"`
 	Attrs   map[string]any `json:"attrs"`
 	Content []adf          `json:"content"`
+	Marks   []struct {
+		Type  string         `json:"type"`
+		Attrs map[string]any `json:"attrs"`
+	} `json:"marks"`
+}
+
+// href is the target of the node's link mark, or "" when it is not a link.
+func (n adf) href() string {
+	for _, m := range n.Marks {
+		if s, ok := m.Attrs["href"].(string); ok && m.Type == "link" {
+			return stripControl(s)
+		}
+	}
+	return ""
 }
 
 type issueResponse struct {
@@ -124,6 +138,10 @@ type issueResponse struct {
 				Body    adf    `json:"body"`
 			} `json:"comments"`
 		} `json:"comment"`
+		Attachment []struct {
+			Filename string `json:"filename"`
+			Content  string `json:"content"` // download URL
+		} `json:"attachment"`
 	} `json:"fields"`
 }
 
@@ -266,12 +284,21 @@ func parseUpdated(s string) time.Time {
 // shortcut: uses the comments embedded in the issue (Jira caps that list); page /comment if long threads get cut.
 func (j *Jira) IssueDetail(key string) (Detail, error) {
 	var data issueResponse
-	if err := j.get(issuePath(key)+"?fields=summary,description,comment", &data); err != nil {
+	if err := j.get(issuePath(key)+"?fields=summary,description,comment,attachment", &data); err != nil {
 		return Detail{}, err
 	}
-	d := Detail{Key: key, Summary: stripControl(data.Fields.Summary), Description: adfText(data.Fields.Description)}
+	// Media nodes carry no URL and a different ID, so the filename is the only way to their attachment.
+	files := map[string]string{}
+	for _, a := range data.Fields.Attachment {
+		if _, dup := files[a.Filename]; dup {
+			files[a.Filename] = "" // ambiguous: show the name without a URL
+			continue
+		}
+		files[a.Filename] = a.Content
+	}
+	d := Detail{Key: key, Summary: stripControl(data.Fields.Summary), Description: adfText(data.Fields.Description, files)}
 	for _, c := range data.Fields.Comment.Comments {
-		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfText(c.Body)})
+		d.Comments = append(d.Comments, Comment{Author: stripControl(c.Author.DisplayName), Created: c.Created, Body: adfText(c.Body, files)})
 	}
 	return d, nil
 }
@@ -369,13 +396,14 @@ func stripControl(s string) string {
 }
 
 // adfText flattens ADF to plain text: one line per block, a blank line between top-level blocks.
-func adfText(n adf) string {
+// files maps attachment filenames to their URLs.
+func adfText(n adf, files map[string]string) string {
 	var b strings.Builder
-	writeADF(&b, n)
+	writeADF(&b, n, files)
 	return strings.TrimSpace(b.String())
 }
 
-func writeADF(b *strings.Builder, n adf) {
+func writeADF(b *strings.Builder, n adf, files map[string]string) {
 	endLine := func() {
 		if s := b.String(); s != "" && !strings.HasSuffix(s, "\n") {
 			b.WriteString("\n")
@@ -388,12 +416,26 @@ func writeADF(b *strings.Builder, n adf) {
 	case "hardBreak":
 		b.WriteString("\n")
 		return
-	case "mention", "emoji", "inlineCard", "status":
+	case "mention", "emoji", "inlineCard", "blockCard", "embedCard", "status":
 		for _, k := range []string{"text", "url", "shortName"} {
 			if s, ok := n.Attrs[k].(string); ok && s != "" {
 				b.WriteString(stripControl(s))
 				return
 			}
+		}
+		return
+	case "media", "mediaInline":
+		name, _ := n.Attrs["alt"].(string)
+		link, _ := n.Attrs["url"].(string) // set on external images only
+		if link == "" {
+			link = files[name]
+		}
+		if name == "" {
+			name = "attachment"
+		}
+		b.WriteString(stripControl("[" + name + "]"))
+		if link != "" {
+			b.WriteString(" " + stripControl(link))
 		}
 		return
 	case "rule":
@@ -408,21 +450,34 @@ func writeADF(b *strings.Builder, n adf) {
 			endLine()
 			fmt.Fprintf(b, "%d. ", i+1)
 			for _, c := range item.Content {
-				writeADF(b, c)
+				writeADF(b, c, files)
 			}
 		}
 		endLine()
 		return
 	case "doc":
 		for _, c := range n.Content {
-			writeADF(b, c)
+			writeADF(b, c, files)
 			endLine()
 			b.WriteString("\n")
 		}
 		return
 	}
-	for _, c := range n.Content {
-		writeADF(b, c)
+	linkStart := b.Len()
+	for i, c := range n.Content {
+		href := c.href()
+		if i == 0 || n.Content[i-1].href() != href {
+			linkStart = b.Len()
+		}
+		writeADF(b, c, files)
+		// A link with mixed formatting spans several nodes: write its URL once, after the last.
+		if href != "" && (i == len(n.Content)-1 || n.Content[i+1].href() != href) &&
+			strings.TrimSuffix(strings.TrimSpace(b.String()[linkStart:]), "/") != strings.TrimSuffix(href, "/") {
+			b.WriteString(" (" + href + ")")
+		}
+		if c.Type == "media" {
+			endLine()
+		}
 	}
 	if n.Type != "" {
 		endLine()
