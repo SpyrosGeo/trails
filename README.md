@@ -34,6 +34,23 @@ The installer shows the version, platform and destination (`~/.local/bin/trails`
 
 `trails setup` asks for your Jira URL, email and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), checks them with Jira, and saves them to `~/.config/trails/config.json`. That file is readable only by you, and it holds the token in plain text. Setup then offers to register the [MCP server](#mcp-server) with Claude Code. Run `trails setup` again to change any of them; Enter keeps the current value.
 
+### Without the installer
+
+Download the archive for your platform from the latest release, check it against `checksums.txt`, and put the binary in `~/.local/bin`. Set `os` to `linux` or `darwin`. Set `arch` to `amd64` or `arm64`: `uname -m` shows `x86_64` for amd64 and `aarch64` or `arm64` for arm64.
+
+```sh
+os=linux arch=amd64
+url=https://github.com/SpyrosGeo/trails/releases/latest/download
+curl -fsSLO "$url/trails_${os}_${arch}.tar.gz"
+curl -fsSLO "$url/checksums.txt"
+sha256sum -c --ignore-missing checksums.txt  # macOS: shasum -a 256 -c --ignore-missing checksums.txt
+tar -xzf "trails_${os}_${arch}.tar.gz" trails
+mkdir -p ~/.local/bin && install -m 755 trails ~/.local/bin/trails
+~/.local/bin/trails setup
+```
+
+If `~/.local/bin` is not on your `PATH`, add it in your shell's startup file so you can run `trails` by name. On macOS, a binary from an archive downloaded in a browser is blocked until you run `xattr -d com.apple.quarantine ~/.local/bin/trails`; one downloaded with curl is not. To upgrade, run the same commands again without `trails setup`.
+
 With Go installed, `go install github.com/SpyrosGeo/trails@latest` works too; `trails version` then says `dev`.
 
 ## Config
