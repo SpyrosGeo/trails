@@ -119,9 +119,9 @@ func TestTicketBranches(t *testing.T) {
 	}
 	want := `A-1  Ready for QA: List view
 mismatch: status "Ready for QA" expects develop
-bugfix/P00535-41-list-view-–-screen-size-issue  repo pmmretail/mediamarkt  develop ✓  main ·
-  MERGED into develop 2026-11-20: https://bitbucket.org/pmmretail/mediamarkt/pull-requests/120
-P00535-41-followup  repo pmmretail/ecomm-ui-bo  develop ·  main ◐
+bugfix/SHOP-41-list-view-–-screen-size-issue  repo shop/web  develop ✓  main ·
+  MERGED into develop 2026-11-20: https://bitbucket.org/shop/web/pull-requests/120
+SHOP-41-followup  repo shop/admin  develop ·  main ◐
   OPEN into main
 `
 	if got != want {
@@ -148,8 +148,8 @@ func TestTicketBranchesKeepsBranchesWhenPRLookupFails(t *testing.T) {
 	}
 	want := `A-1  In Progress: List view
 pull request lookup failed: Jira 500 on /rest/dev-status/latest/issue/detail
-bugfix/P00535-41-list-view-–-screen-size-issue  repo pmmretail/mediamarkt  develop ·
-P00535-41-followup  repo pmmretail/ecomm-ui-bo  develop ·
+bugfix/SHOP-41-list-view-–-screen-size-issue  repo shop/web  develop ·
+SHOP-41-followup  repo shop/admin  develop ·
 `
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

@@ -51,7 +51,7 @@ func TestSearchTicketsPaginatesWithAuth(t *testing.T) {
 	for _, tk := range tickets {
 		keys = append(keys, tk.Key)
 	}
-	if !reflect.DeepEqual(keys, []string{"P00535-43", "P00535-41", "P00268-1431"}) {
+	if !reflect.DeepEqual(keys, []string{"SHOP-43", "SHOP-41", "GIFT-1431"}) {
 		t.Errorf("keys %v", keys)
 	}
 	if tk := tickets[1]; tk.Status != "Ready For QA" || tk.StatusCategory != "indeterminate" || tk.Assignee == nil || *tk.Assignee != (User{"u9", "Ann"}) {
@@ -80,8 +80,8 @@ func TestBranchesFromDevStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Branch{
-		{Name: "bugfix/P00535-41-list-view-–-screen-size-issue", Repo: "pmmretail/mediamarkt", URL: "https://bitbucket.org/x"},
-		{Name: "P00535-41-followup", Repo: "pmmretail/ecomm-ui-bo"},
+		{Name: "bugfix/SHOP-41-list-view-–-screen-size-issue", Repo: "shop/web", URL: "https://bitbucket.org/x"},
+		{Name: "SHOP-41-followup", Repo: "shop/admin"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
@@ -206,7 +206,7 @@ func TestPullRequestsAttachToBranches(t *testing.T) {
 	attachPRs(branches, prs)
 	// Two merges into develop collapse to the later one, #120.
 	merged := parseUpdated("2026-11-20T10:00:00.000+0000") // its zone depends on the machine's, so parse it the same way
-	if got := branches[0].PRs; !reflect.DeepEqual(got, []PR{{Status: "MERGED", Target: "develop", URL: "https://bitbucket.org/pmmretail/mediamarkt/pull-requests/120", Updated: merged}}) {
+	if got := branches[0].PRs; !reflect.DeepEqual(got, []PR{{Status: "MERGED", Target: "develop", URL: "https://bitbucket.org/shop/web/pull-requests/120", Updated: merged}}) {
 		t.Errorf("merged branch %v", got)
 	}
 	// The declined PR into develop is dropped; the open one into main stays.

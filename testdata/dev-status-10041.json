@@ -3,8 +3,8 @@
   "detail": [
     {
       "branches": [
-        { "name": "bugfix/P00535-41-list-view-–-screen-size-issue", "url": "https://bitbucket.org/x", "repository": { "name": "pmmretail/mediamarkt", "url": "https://bitbucket.org/pmmretail/mediamarkt" } },
-        { "name": "P00535-41-followup", "repository": { "name": "pmmretail/ecomm-ui-bo" } }
+        { "name": "bugfix/SHOP-41-list-view-–-screen-size-issue", "url": "https://bitbucket.org/x", "repository": { "name": "shop/web", "url": "https://bitbucket.org/shop/web" } },
+        { "name": "SHOP-41-followup", "repository": { "name": "shop/admin" } }
       ],
       "_instance": { "type": "bitbucket", "name": "Bitbucket Cloud" }
     }
