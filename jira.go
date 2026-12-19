@@ -436,12 +436,8 @@ func (j *Jira) Ticket(key string) (Ticket, error) {
 		return Ticket{}, err
 	}
 	t := Ticket{ID: issue.ID, Key: issue.Key, Summary: stripControl(issue.Fields.Summary), Status: issue.Fields.Status.Name, StatusCategory: issue.Fields.Status.Category.Key}
-	// As in the app, a failed branch or PR lookup is recorded on the ticket instead of failing it.
-	ts, err := loadTickets(func(string) ([]Ticket, error) { return []Ticket{t}, nil }, j.Branches, j.PullRequests, "")
-	if err != nil {
-		return t, err
-	}
-	return ts[0], nil
+	loadBranches(&t, j.Branches, j.PullRequests)
+	return t, nil
 }
 
 // Transitions lists the transitions Jira offers for a ticket in its current status.
@@ -782,23 +778,28 @@ func loadTickets(search func(jql string) ([]Ticket, error), branches BranchSourc
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
-			b, err := branches(t.ID)
-			if err != nil {
-				t.BranchError = err.Error()
-				return
-			}
-			t.Branches = b
-			if len(b) == 0 {
-				return
-			}
-			p, err := prs(t.ID)
-			if err != nil {
-				t.PRError = err.Error()
-				return
-			}
-			attachPRs(t.Branches, p)
+			loadBranches(t, branches, prs)
 		}()
 	}
 	wg.Wait()
 	return found, nil
+}
+
+// loadBranches adds t's branches and their pull requests; a failed lookup is recorded as BranchError or PRError.
+func loadBranches(t *Ticket, branches BranchSource, prs PRSource) {
+	b, err := branches(t.ID)
+	if err != nil {
+		t.BranchError = err.Error()
+		return
+	}
+	t.Branches = b
+	if len(b) == 0 {
+		return
+	}
+	p, err := prs(t.ID)
+	if err != nil {
+		t.PRError = err.Error()
+		return
+	}
+	attachPRs(t.Branches, p)
 }
