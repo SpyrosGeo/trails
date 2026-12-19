@@ -1,0 +1,15 @@
+id = "branch-tui.tickets"
+name = "Tickets"
+version = "0.1.0"
+min_herdr_version = "0.8.2"
+description = "Keeps branch-tui running in its own workspace"
+platforms = ["linux", "macos"]
+
+# Runs once after herdr has restored its session, where the pane comes back as an empty shell.
+[[startup]]
+command = ["bash", "tickets.sh", "start"]
+
+[[actions]]
+id = "jump"
+title = "Go to tickets"
+command = ["bash", "tickets.sh", "jump"]

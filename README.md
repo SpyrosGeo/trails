@@ -34,6 +34,29 @@ Status groups are ordered by Jira's status category (in progress, to do, others,
 
 `statusTargets` maps a status to the target its tickets should be merged into; each value must be a `prTargets` entry. A ticket in such a status gets a `⚠`, explained in the branch pane as `not all in <target>`, while any of its branches is not merged there (an open PR does not count), and `t` puts the transitions into a status whose target every branch is already merged into first.
 
+## Inside herdr
+
+The plugin in `herdr/` keeps one `branch-tui` running in a [herdr](https://herdr.dev) workspace called `tickets`, and starts it again after a herdr restart. It needs herdr 0.8.2, `jq`, `branch-tui` on your shell's `PATH`, and the Jira variables set by your shell's startup file.
+
+```sh
+herdr plugin link "$PWD/herdr"
+```
+
+Add the keys to `~/.config/herdr/config.toml`, then run `herdr server reload-config`:
+
+```toml
+[keys]
+last_pane = "prefix+backtick"          # back to where you were
+
+[[keys.command]]
+key = "prefix+t"                       # go to the tickets, starting them if needed
+type = "plugin_action"
+command = "branch-tui.tickets.jump"
+description = "tickets"
+```
+
+`q` quits the app and closes its workspace; `prefix+t` brings it back. If the app cannot start, its workspace stays open and shows the error. The plugin finds its workspace by the name `tickets`, so do not rename it.
+
 ## Tests
 
 ```sh
