@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1292" height="588" viewBox="0 0 1292 588">
+<rect width="100%" height="100%" rx="10" fill="#1a1b26"/>
+<circle cx="22" cy="20" r="6" fill="#ff5f57"/><circle cx="42" cy="20" r="6" fill="#febc2e"/><circle cx="62" cy="20" r="6" fill="#28c840"/><text x="646" y="24" fill="#565f89" font-family="sans-serif" font-size="13" text-anchor="middle">trails</text>
+<g font-family="'JetBrains Mono','Fira Code',Menlo,Consolas,monospace" font-size="14" xml:space="preserve">
+<text x="16.0" y="54.2" textLength="142.8" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">▾ In Progress (2)</text>
+<text x="444.4" y="54.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">m</text>
+<text x="461.2" y="54.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">u</text>
+<text x="478.0" y="54.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">q</text>
+<text x="486.4" y="54.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="54.2" textLength="67.2" lengthAdjust="spacing" fill="#7dcfff" font-weight="bold">SHOP-142</text>
+<text x="595.6" y="54.2" textLength="260.4" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">Checkout total rounds VAT twice</text>
+<rect x="16.0" y="59.0" width="470.4" height="19" fill="#c0caf5"/><text x="16.0" y="73.2" textLength="470.4" lengthAdjust="spacing" fill="#1a1b26">&gt; SHOP-142  Checkout total rounds VAT twice        · ◐ ✓</text>
+<text x="486.4" y="73.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="73.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">Bug</text>
+<text x="536.8" y="73.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> · </text>
+<text x="562.0" y="73.2" textLength="92.4" lengthAdjust="spacing" fill="#e0af68">In Progress</text>
+<text x="654.4" y="73.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> · </text>
+<text x="679.6" y="73.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">You</text>
+<text x="32.8" y="92.2" textLength="67.2" lengthAdjust="spacing" fill="#7dcfff" font-weight="bold">SHOP-151</text>
+<text x="100.0" y="92.2" textLength="344.4" lengthAdjust="spacing" fill="#c0caf5">  Saved carts expire after login         </text>
+<text x="444.4" y="92.2" textLength="8.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">·</text>
+<text x="461.2" y="92.2" textLength="8.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">·</text>
+<text x="478.0" y="92.2" textLength="8.4" lengthAdjust="spacing" fill="#7dcfff">◐</text>
+<text x="486.4" y="92.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="16.0" y="111.2" textLength="151.2" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">▾ Ready for QA (1)</text>
+<text x="444.4" y="111.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">m</text>
+<text x="461.2" y="111.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">u</text>
+<text x="478.0" y="111.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">q</text>
+<text x="486.4" y="111.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="111.2" textLength="67.2" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">BRANCHES</text>
+<text x="1040.8" y="111.2" textLength="50.4" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">master</text>
+<text x="1124.8" y="111.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">uat</text>
+<text x="1208.8" y="111.2" textLength="16.8" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">qa</text>
+<text x="32.8" y="130.2" textLength="67.2" lengthAdjust="spacing" fill="#7dcfff" font-weight="bold">SHOP-133</text>
+<text x="100.0" y="130.2" textLength="344.4" lengthAdjust="spacing" fill="#c0caf5">  ⚠ Coupon field accepts expired codes   </text>
+<text x="444.4" y="130.2" textLength="8.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">·</text>
+<text x="461.2" y="130.2" textLength="8.4" lengthAdjust="spacing" fill="#9ece6a">✓</text>
+<text x="478.0" y="130.2" textLength="8.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">·</text>
+<text x="486.4" y="130.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="130.2" textLength="25.2" lengthAdjust="spacing" fill="#bb9af7">web</text>
+<text x="16.0" y="149.2" textLength="159.6" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">▾ Ready for UAT (1)</text>
+<text x="444.4" y="149.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">m</text>
+<text x="461.2" y="149.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">u</text>
+<text x="478.0" y="149.2" textLength="8.4" lengthAdjust="spacing" fill="#e0af68" font-weight="bold">q</text>
+<text x="486.4" y="149.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="149.2" textLength="529.2" lengthAdjust="spacing" fill="#c0caf5">  bugfix/SHOP-142-vat-rounding                                 </text>
+<text x="1040.8" y="149.2" textLength="8.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">·</text>
+<text x="1124.8" y="149.2" textLength="8.4" lengthAdjust="spacing" fill="#7dcfff">◐</text>
+<text x="1208.8" y="149.2" textLength="67.2" lengthAdjust="spacing" fill="#9ece6a">✓ 16 Dec</text>
+<text x="32.8" y="168.2" textLength="67.2" lengthAdjust="spacing" fill="#7dcfff" font-weight="bold">SHOP-120</text>
+<text x="100.0" y="168.2" textLength="344.4" lengthAdjust="spacing" fill="#c0caf5">  Product grid jumps while images load   </text>
+<text x="444.4" y="168.2" textLength="8.4" lengthAdjust="spacing" fill="#9ece6a">✓</text>
+<text x="461.2" y="168.2" textLength="8.4" lengthAdjust="spacing" fill="#9ece6a">✓</text>
+<text x="478.0" y="168.2" textLength="8.4" lengthAdjust="spacing" fill="#9ece6a">✓</text>
+<text x="486.4" y="168.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="168.2" textLength="25.2" lengthAdjust="spacing" fill="#bb9af7">api</text>
+<text x="16.0" y="187.2" textLength="126.0" lengthAdjust="spacing" fill="#565f89" font-weight="bold">▸ No branch (2)</text>
+<text x="486.4" y="187.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="187.2" textLength="529.2" lengthAdjust="spacing" fill="#c0caf5">  SHOP-142-vat-api                                             </text>
+<text x="1040.8" y="187.2" textLength="8.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">·</text>
+<text x="1124.8" y="187.2" textLength="67.2" lengthAdjust="spacing" fill="#9ece6a">✓ 17 Dec</text>
+<text x="1208.8" y="187.2" textLength="67.2" lengthAdjust="spacing" fill="#9ece6a">✓ 15 Dec</text>
+<text x="486.4" y="206.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="486.4" y="225.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="225.2" textLength="92.4" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">DESCRIPTION</text>
+<text x="486.4" y="244.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="244.2" textLength="764.4" lengthAdjust="spacing" fill="#c0caf5">With two items at 9.99, the summary shows 24.59 but the payment page charges 24.60.        </text>
+<text x="486.4" y="263.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="486.4" y="282.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="282.2" textLength="764.4" lengthAdjust="spacing" fill="#c0caf5">Steps:                                                                                     </text>
+<text x="486.4" y="301.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="301.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">1. </text>
+<text x="536.8" y="301.2" textLength="739.2" lengthAdjust="spacing" fill="#c0caf5">Add two items at 9.99 to the cart                                                       </text>
+<text x="486.4" y="320.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="320.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">2. </text>
+<text x="536.8" y="320.2" textLength="739.2" lengthAdjust="spacing" fill="#c0caf5">Go to checkout and compare the totals                                                   </text>
+<text x="486.4" y="339.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="486.4" y="358.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="358.2" textLength="764.4" lengthAdjust="spacing" fill="#c0caf5">[totals.png]                                                                               </text>
+<text x="486.4" y="377.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="486.4" y="396.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="396.2" textLength="100.8" lengthAdjust="spacing" fill="#c0caf5" font-weight="bold">COMMENTS (2)</text>
+<text x="486.4" y="415.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="415.2" textLength="67.2" lengthAdjust="spacing" fill="#7dcfff">Nikos P.</text>
+<text x="587.2" y="415.2" textLength="134.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">2026-12-16 14:40</text>
+<text x="486.4" y="434.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="434.2" textLength="764.4" lengthAdjust="spacing" fill="#c0caf5">API fix is on qa, the web part is in review.                                               </text>
+<text x="486.4" y="453.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="486.4" y="472.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="472.2" textLength="67.2" lengthAdjust="spacing" fill="#7dcfff">Maria K.</text>
+<text x="587.2" y="472.2" textLength="134.4" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">2026-12-15 09:12</text>
+<text x="486.4" y="491.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="511.6" y="491.2" textLength="764.4" lengthAdjust="spacing" fill="#c0caf5">Only for carts with more than one VAT rate.                                                </text>
+<text x="486.4" y="510.2" textLength="25.2" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55"> │ </text>
+<text x="16.0" y="567.2" textLength="957.6" lengthAdjust="spacing" fill="#c0caf5" opacity="0.55">l branches · y branch · Y copy · o jira · b view · t move · a assign · p new PR · n new branch · / filter · ? help</text>
+</g>
+</svg>

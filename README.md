@@ -1,6 +1,34 @@
-# trails
+<h1 align="center">trails</h1>
+
+<p align="center">
+  <b>Follow every Jira ticket from status to branch to merge, in your terminal and in Claude.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SpyrosGeo/trails/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/SpyrosGeo/trails?color=7aa2f7"></a>
+  <a href="https://github.com/SpyrosGeo/trails/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/SpyrosGeo/trails/actions/workflows/test.yml/badge.svg"></a>
+  <img alt="Linux and macOS" src="https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS%20%7C%20WSL-9ece6a">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-bb9af7"></a>
+</p>
+
+![trails: tickets grouped by status on the left; the selected ticket's branches, merge columns, description and comments on the right](docs/screenshot.svg)
 
 Keyboard-driven terminal UI listing your open (not Done) Jira tickets, grouped by status, with the Bitbucket branches, description and comments of the selected one beside them.
+
+- **Every ticket's trail at a glance.** Each branch shows whether it is merged (`✓` with the date), has a pull request open (`◐`), or neither (`·`) for each target branch, such as `master`, `uat` and `qa`.
+- **Catches tickets that got ahead of their code.** A ticket in *Ready for QA* whose branch is not merged into `qa` gets a `⚠`.
+- **Acts without leaving the keyboard.** Copy a branch name, open the ticket or a new pull request, move the ticket to another status, or assign it.
+- **Gives Claude what the Atlassian MCP cannot.** `trails mcp` lets Claude look at the screenshots attached to a ticket and see its branches and merges.
+
+```mermaid
+flowchart LR
+    jira[(Jira)] -- tickets, attachments --> trails
+    bb[(Bitbucket)] -- branches and PRs, via Jira --> trails
+    trails -- terminal UI --> you((You))
+    trails -- "trails mcp" --> claude[Claude Code]
+```
+
+The screenshot uses made-up tickets; `TRAILS_SCREENSHOT=docs go test -run TestScreenshot` draws it again from the real app.
 
 ## Install
 
@@ -76,6 +104,15 @@ claude mcp add -s user trails -- "$(command -v trails)" mcp
 | `get_attachment(key, id)` | an image, scaled to at most 2000px, for Claude to look at; any other file only by name, type and size |
 | `ticket_branches(key)` | the ticket's status, a mismatch line if `statusTargets` flags one, and each branch with its `prTargets` marks (`✓ ◐ ·`) and pull requests |
 
+Ask Claude "is SHOP-133 on qa yet?" and `ticket_branches` answers:
+
+```text
+SHOP-133  Ready for QA: Coupon field accepts expired codes
+mismatch: status "Ready for QA" expects qa
+bugfix/SHOP-133-coupon-expiry  repo shop/web  master ·  uat ✓  qa ·
+  MERGED into uat 2026-12-12: https://bitbucket.org/shop/web/pull-requests/88
+```
+
 ## Releases
 
 Commits on `master` follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` for a feature, `fix:` for a fix. release-please keeps a release PR open with the next version and changelog. Merging it tags the release. GoReleaser then tests the tagged commit and attaches Linux and macOS builds (amd64 and arm64) with `checksums.txt`, which is what the installer downloads. Until then the release is a draft, so the installer never finds one without files. The release PR's own checks wait for approval in the Actions tab, because a PR opened by Actions does not start workflows by itself; the tagged commit is tested before anything is built.
@@ -126,3 +163,7 @@ Each `prTargets` entry is a merge column: `✓ 2 Dec` merged (latest merge), `�
 Write an `Action` (`actions.go`) and append it to the list in `main.go`. Set `On` to `OnBranch` when it acts on one branch (`Run` then always gets `ctx.Branch`), and `Safe` when it does not write to Jira, so it may run while another action is busy. The footer, help overlay and keymap pick it up automatically. An action that needs a choice sets `Choose`: one option runs directly, more open a picker, and `Run` gets the index as `ctx.Choice`. For a choice that depends on work done in `Run` (or a second choice), `Run` calls `ctx.Pick`; `other` adds an `Other…` entry whose typed text arrives as `ctx.Text`. `ctx.SetStatus` and `ctx.SetAssignee` update the ticket in the list without a reload; the list otherwise stays as it is until `r`. A ticket an action moved to a done status or assigned away from you stays in the list, dimmed, until the next refresh. Actions run in the background; an action that is not `Safe` is refused while another one runs. The cursor stays on its ticket or branch when the list changes.
 
 Branches come from Jira's undocumented dev-status endpoint (`BranchSource` in `jira.go`); swap that function if it breaks. Merge info comes from the same endpoint's pull requests (`PRSource`), so a branch merged without a pull request shows as not merged. Each target shows only its latest merge, dated from the pull request's last update.
+
+## License
+
+[MIT](LICENSE)
