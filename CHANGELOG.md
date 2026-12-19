@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/SpyrosGeo/trails/compare/v0.2.0...v0.3.0) (2026-12-19)
+
+
+### Features
+
+* Windows installer ([#9](https://github.com/SpyrosGeo/trails/issues/9)) ([a4d5e08](https://github.com/SpyrosGeo/trails/commit/a4d5e08a37317680f6e5f3154623e47f3a2d8727))
+
 ## [0.2.0](https://github.com/SpyrosGeo/trails/compare/v0.1.1...v0.2.0) (2026-12-19)
 
 
