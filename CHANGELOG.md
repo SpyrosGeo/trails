@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/SpyrosGeo/trails/compare/v0.1.0...v0.1.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* drafts until builds attach, partial ticket_branches, clearer login and setup errors ([1ef5cdc](https://github.com/SpyrosGeo/trails/commit/1ef5cdcade25eed67c41524ae433391ebf6b37cb))
+* GoReleaser publishes the release-please draft, no false mismatch without PRs ([e750ba5](https://github.com/SpyrosGeo/trails/commit/e750ba5059fbfd206781c6ed6e9e1389772dba8b))
+
 ## 0.1.0 (2026-12-19)
 
 
