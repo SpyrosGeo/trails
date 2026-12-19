@@ -16,3 +16,32 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
+      - name: lint install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Write-Host is right for an installer that talks to a person
+          $found = Invoke-ScriptAnalyzer -Path install.ps1 -ExcludeRule PSAvoidUsingWriteHost
+          $found
+          if ($found) { exit 1 }
+      # Installs the latest release for real, so it fails until a release has the Windows zips.
+      - name: run install.ps1
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TRAILS_SKIP_SETUP: "1"
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP appdata
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\trails'
+          # A no that is not the default proves the piped answers reach the prompts.
+          $out = 'n' | powershell -NoProfile -File install.ps1 | Out-String
+          if ($out -notmatch 'Nothing was changed' -or (Test-Path (Join-Path $dir trails.exe))) { throw "answer n: $out" }
+          # First install on Windows PowerShell 5.1; the answers are Continue and Add to PATH.
+          "y`ny" | powershell -NoProfile -File install.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          $v = & (Join-Path $dir trails.exe) version
+          if ($v -notmatch '^v\d') { throw "trails version printed '$v'" }
+          if ((Get-ItemProperty HKCU:\Environment).Path -notlike "*$dir*") { throw "user PATH lacks $dir" }
+          # Second run on PowerShell 7 finds the latest release already installed.
+          $out = '' | pwsh -NoProfile -File install.ps1 | Out-String
+          if ($out -notmatch 'already installed') { throw "second run: $out" }

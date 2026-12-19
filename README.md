@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/SpyrosGeo/trails/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/SpyrosGeo/trails?color=7aa2f7"></a>
   <a href="https://github.com/SpyrosGeo/trails/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/SpyrosGeo/trails/actions/workflows/test.yml/badge.svg"></a>
-  <img alt="Linux and macOS" src="https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS%20%7C%20WSL-9ece6a">
+  <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS%20%7C%20Windows-9ece6a">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-bb9af7"></a>
 </p>
 
@@ -30,9 +30,15 @@ On Linux, macOS or WSL:
 curl -fsSL https://raw.githubusercontent.com/SpyrosGeo/trails/master/install.sh | sh
 ```
 
-The installer shows the version, platform and destination (`~/.local/bin/trails`) and asks before it changes anything. It checks the download against the release's SHA-256 checksums, then runs `trails setup`. Run it again to upgrade.
+On Windows, in PowerShell; it needs no admin:
 
-`trails setup` asks for your Jira URL, email and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), checks them with Jira, and saves them to `~/.config/trails/config.json`. That file is readable only by you, and it holds the token in plain text. Setup then offers to register the [MCP server](#mcp-server) with Claude Code. Run `trails setup` again to change any of them; Enter keeps the current value.
+```powershell
+irm https://raw.githubusercontent.com/SpyrosGeo/trails/master/install.ps1 | iex
+```
+
+The installer shows the version, platform and destination (`~/.local/bin/trails`, or `%LOCALAPPDATA%\Programs\trails\trails.exe` on Windows) and asks before it changes anything. It checks the download against the release's SHA-256 checksums, then runs `trails setup`. On Windows it also offers to add its folder to your user PATH. Run it again to upgrade; on Windows that works even while Claude Code is running `trails mcp`. If an older Windows PowerShell fails to download the installer with a TLS error, run `[Net.ServicePointManager]::SecurityProtocol = 'Tls12'` first.
+
+`trails setup` asks for your Jira URL, email and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), checks them with Jira, and saves them to `~/.config/trails/config.json` (`%USERPROFILE%\.config\trails\config.json` on Windows). That file is readable only by you, and it holds the token in plain text. On Windows, that rests on your profile folder's default permissions. Setup then offers to register the [MCP server](#mcp-server) with Claude Code. Run `trails setup` again to change any of them; Enter keeps the current value.
 
 ### Without the installer
 
@@ -50,6 +56,22 @@ mkdir -p ~/.local/bin && install -m 755 trails ~/.local/bin/trails
 ```
 
 If `~/.local/bin` is not on your `PATH`, add it in your shell's startup file so you can run `trails` by name. On macOS, a binary from an archive downloaded in a browser is blocked until you run `xattr -d com.apple.quarantine ~/.local/bin/trails`; one downloaded with curl is not. To upgrade, run the same commands again without `trails setup`.
+
+On Windows, in PowerShell, set `$arch` to `amd64` or `arm64`: `$env:PROCESSOR_ARCHITECTURE` shows `AMD64` or `ARM64`. The two hashes printed must be the same.
+
+```powershell
+$arch = 'amd64'
+$url = 'https://github.com/SpyrosGeo/trails/releases/latest/download'
+$dir = "$env:LOCALAPPDATA\Programs\trails"
+Invoke-WebRequest -UseBasicParsing "$url/trails_windows_$arch.zip" -OutFile "trails_windows_$arch.zip"
+Invoke-WebRequest -UseBasicParsing "$url/checksums.txt" -OutFile checksums.txt
+(Get-FileHash "trails_windows_$arch.zip").Hash.ToLower()
+Select-String "trails_windows_$arch.zip" checksums.txt
+Expand-Archive "trails_windows_$arch.zip" -DestinationPath $dir -Force
+& "$dir\trails.exe" setup
+```
+
+To run `trails` by name, add that folder to your PATH: search the Start menu for "Edit environment variables for your account", which needs no admin, and add `%LOCALAPPDATA%\Programs\trails` to `Path`. To upgrade, run the same commands again without `trails setup`, after closing Claude Code: Windows does not replace a `trails.exe` that is running.
 
 With Go installed, `go install github.com/SpyrosGeo/trails@latest` works too; `trails version` then says `dev`.
 
@@ -124,7 +146,7 @@ bugfix/SHOP-133-coupon-expiry  repo shop/web  master ·  uat ✓  qa ·
 
 ## Releases
 
-Commits on `master` follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` for a feature, `fix:` for a fix. release-please keeps a release PR open with the next version and changelog. Merging it tags the release. GoReleaser then tests the tagged commit and attaches Linux and macOS builds (amd64 and arm64) with `checksums.txt`, which is what the installer downloads. Until then the release is a draft, so the installer never finds one without files. The release PR's own checks wait for approval in the Actions tab, because a PR opened by Actions does not start workflows by itself; the tagged commit is tested before anything is built.
+Commits on `master` follow [Conventional Commits](https://www.conventionalcommits.org): `feat:` for a feature, `fix:` for a fix. release-please keeps a release PR open with the next version and changelog. Merging it tags the release. GoReleaser then tests the tagged commit and attaches Linux, macOS and Windows builds (amd64 and arm64) with `checksums.txt`, which is what the installers download. Until then the release is a draft, so the installers never find one without files. The release PR's own checks wait for approval in the Actions tab, because a PR opened by Actions does not start workflows by itself; the tagged commit is tested before anything is built.
 
 ## Tests
 
