@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-bb9af7"></a>
 </p>
 
-![trails: tickets grouped by status on the left; the selected ticket's branches, merge columns, description and comments on the right](docs/screenshot.svg)
+![trails: tickets grouped by status on the left; the selected ticket's branches, merge columns, description and comments on the right](docs/screenshot.png)
 
 Keyboard-driven terminal UI listing your open (not Done) Jira tickets, grouped by status, with the Bitbucket branches, description and comments of the selected one beside them.
 
@@ -20,15 +20,7 @@ Keyboard-driven terminal UI listing your open (not Done) Jira tickets, grouped b
 - **Acts without leaving the keyboard.** Copy a branch name, open the ticket or a new pull request, move the ticket to another status, or assign it.
 - **Gives Claude what the Atlassian MCP cannot.** `trails mcp` lets Claude look at the screenshots attached to a ticket and see its branches and merges.
 
-```mermaid
-flowchart LR
-    jira[(Jira)] -- tickets, attachments --> trails
-    bb[(Bitbucket)] -- branches and PRs, via Jira --> trails
-    trails -- terminal UI --> you((You))
-    trails -- "trails mcp" --> claude[Claude Code]
-```
-
-The screenshot uses made-up tickets; `TRAILS_SCREENSHOT=docs go test -run TestScreenshot` draws it again from the real app.
+The screenshot uses made-up tickets. `TRAILS_SCREENSHOT=docs go test -run TestScreenshot` draws it again from the real app; it needs `rsvg-convert` and the Adwaita Mono font.
 
 ## Install
 

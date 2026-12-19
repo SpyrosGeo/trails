@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,7 +17,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// TestScreenshot renders the app with made-up tickets to docs/screenshot.svg for the README:
+// TestScreenshot renders the app with made-up tickets to docs/screenshot.png for the README.
+// It needs rsvg-convert and the Adwaita Mono font: a PNG looks the same in every browser, where an SVG takes the viewer's font.
 // TRAILS_SCREENSHOT=docs go test -run TestScreenshot
 func TestScreenshot(t *testing.T) {
 	dir := os.Getenv("TRAILS_SCREENSHOT")
@@ -39,8 +41,10 @@ func TestScreenshot(t *testing.T) {
 	tm := send(send(m, tea.WindowSizeMsg{Width: 150, Height: 28}), m.Init()())
 	tm = send(tm, dwellMsg{tm.(model).dwellSeq}) // the description loads once the cursor rests
 
-	if err := os.WriteFile(filepath.Join(dir, "screenshot.svg"), []byte(ansiSVG(tm.View(), "trails")), 0o644); err != nil {
-		t.Fatal(err)
+	png := exec.Command("rsvg-convert", "--zoom", "2", "--output", filepath.Join(dir, "screenshot.png"))
+	png.Stdin, png.Stderr = strings.NewReader(ansiSVG(tm.View(), "trails")), os.Stderr
+	if err := png.Run(); err != nil {
+		t.Fatalf("rsvg-convert: %v", err)
 	}
 }
 
@@ -105,7 +109,7 @@ func ansiSVG(screen, title string) string {
 		fmt.Fprintf(&b, `<circle cx="%d" cy="20" r="6" fill="%s"/>`, 22+i*20, c)
 	}
 	fmt.Fprintf(&b, `<text x="%.0f" y="24" fill="#565f89" font-family="sans-serif" font-size="13" text-anchor="middle">%s</text>`+"\n", w/2, xmlEscape(title))
-	b.WriteString(`<g font-family="'JetBrains Mono','Fira Code',Menlo,Consolas,monospace" font-size="14" xml:space="preserve">` + "\n")
+	b.WriteString(`<g font-family="'Adwaita Mono',monospace" font-size="14" xml:space="preserve">` + "\n")
 
 	for row, line := range lines {
 		st, col := cellStyle{fg: -1, bg: -1}, 0
