@@ -66,13 +66,17 @@ ATTACHMENTS (2)
 func TestGetAttachment(t *testing.T) {
 	png := []byte("\x89PNG\r\n\x1a\n rest")
 	j := serveJira(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/rest/api/3/attachment/thumbnail/5" {
-			if q := r.URL.Query(); q.Get("redirect") != "false" || q.Get("width") != "2000" {
+		if r.URL.Path == "/rest/api/3/attachment/thumbnail/5" { // Jira redirects to the media service, which scales
+			if q := r.URL.Query(); q.Has("redirect") || q.Get("width") != "2000" {
 				t.Errorf("thumbnail query %q", r.URL.RawQuery)
 			}
 			if a := r.Header.Get("Accept"); a != "*/*" {
 				t.Errorf("thumbnail Accept %q", a)
 			}
+			http.Redirect(w, r, "/media/5?width=2000", http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/media/5" {
 			w.Write(png)
 			return
 		}
