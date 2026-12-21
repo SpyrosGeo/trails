@@ -402,7 +402,8 @@ func (j *Jira) Attachment(key, id string) (a attachment, data []byte, mime strin
 	if a.Thumbnail == "" || !strings.HasPrefix(a.MimeType, "image/") {
 		return a, nil, "", nil
 	}
-	path := "/rest/api/3/attachment/thumbnail/" + url.PathEscape(id) + "?redirect=false&width=2000&height=2000"
+	path := "/rest/api/3/attachment/thumbnail/" + url.PathEscape(id) + "?width=2000&height=2000"
+	// Follow the redirect to the media service: with redirect=false Jira ignores the size and sends its 200px thumbnail.
 	res, err := j.fetch("GET", path, "*/*", nil) // image bytes, not JSON
 	if err != nil {
 		return a, nil, "", err
