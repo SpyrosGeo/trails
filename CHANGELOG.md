@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/SpyrosGeo/trails/compare/v0.3.0...v0.3.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* get_attachment returns the image scaled to 2000px, not Jira's 200px thumbnail ([#12](https://github.com/SpyrosGeo/trails/issues/12)) ([68330e2](https://github.com/SpyrosGeo/trails/commit/68330e2a8c53ac8a42a521ab1ad87a47203bb74b))
+
 ## [0.3.0](https://github.com/SpyrosGeo/trails/compare/v0.2.0...v0.3.0) (2026-12-19)
 
 
