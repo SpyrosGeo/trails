@@ -56,6 +56,10 @@ _Avoid_: Key (alone), hotkey, shortcut
 A navigation key that no action may be bound to.
 _Avoid_: System key
 
+**Refresh**:
+Loading the ticket list again from Jira, started by the user or, as an auto-refresh, on its own.
+_Avoid_: Sync, re-sync, reload
+
 ### Branches and pull requests
 
 **Source branch**:

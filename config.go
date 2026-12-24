@@ -25,18 +25,23 @@ type Config struct {
 	StatusOrder []string
 	// status -> the PR target its tickets should be merged into, e.g. {"Ready for QA": "qa"}
 	StatusTargets map[string]string
+	// minutes between auto-refreshes; 0 turns them off
+	RefreshMinutes int
 }
 
 type fileConfig struct {
-	BaseURL       string            `json:"baseUrl"`
-	Email         string            `json:"email"`
-	Token         string            `json:"token"`
-	JQL           string            `json:"jql"`
-	Keymap        map[string]string `json:"keymap"`
-	PRTargets     []string          `json:"prTargets"`
-	StatusOrder   []string          `json:"statusOrder"`
-	StatusTargets map[string]string `json:"statusTargets"`
+	BaseURL        string            `json:"baseUrl"`
+	Email          string            `json:"email"`
+	Token          string            `json:"token"`
+	JQL            string            `json:"jql"`
+	Keymap         map[string]string `json:"keymap"`
+	PRTargets      []string          `json:"prTargets"`
+	StatusOrder    []string          `json:"statusOrder"`
+	StatusTargets  map[string]string `json:"statusTargets"`
+	RefreshMinutes json.RawMessage   `json:"refreshMinutes"` // raw: absent differs from 0, and a bad value gets its own error
 }
+
+const DefaultRefreshMinutes = 5
 
 var DefaultPRTargets = []string{"master", "uat", "qa"}
 
@@ -102,12 +107,17 @@ func loadConfig(getenv func(string) string, path string) (Config, error) {
 		return Config{}, fmt.Errorf("missing configuration: %s; run `trails setup`", strings.Join(missing, ", "))
 	}
 	c := Config{BaseURL: baseURL, Email: email, Token: token, JQL: file.JQL, Keymap: file.Keymap, PRTargets: file.PRTargets,
-		StatusOrder: file.StatusOrder, StatusTargets: file.StatusTargets}
+		StatusOrder: file.StatusOrder, StatusTargets: file.StatusTargets, RefreshMinutes: DefaultRefreshMinutes}
 	if c.JQL == "" {
 		c.JQL = DefaultJQL
 	}
 	if len(c.PRTargets) == 0 {
 		c.PRTargets = DefaultPRTargets
+	}
+	if len(file.RefreshMinutes) > 0 {
+		if err := json.Unmarshal(file.RefreshMinutes, &c.RefreshMinutes); err != nil || c.RefreshMinutes < 0 {
+			return Config{}, errors.New("refreshMinutes: must be a whole number ≥ 0")
+		}
 	}
 	var bad []string
 	for status, target := range c.StatusTargets {

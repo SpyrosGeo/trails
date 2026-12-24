@@ -111,19 +111,34 @@ type detailMsg struct {
 	detailState
 }
 
+// tickMsg comes every tickEvery, to redraw the list's age and start a due auto-refresh.
+type tickMsg struct{}
+
+// tickEvery is how late a due refresh can be; a whole minute would stretch every interval by one.
+const tickEvery = 10 * time.Second
+
 type detailState struct {
 	loading bool
+	stale   bool // from before the last refresh: shown until the new one arrives
 	detail  Detail
 	err     error
 }
 
 type model struct {
-	load      func() ([]Ticket, error)
-	actions   []Action
-	tickets   []Ticket
-	folded    map[string]bool // by status; kept across refreshes
-	loading   bool
-	status    statusMsg
+	load    func() ([]Ticket, error)
+	actions []Action
+	tickets []Ticket
+	folded  map[string]bool // by status; kept across refreshes
+	loading bool
+	status  statusMsg
+	cfg     Config // PR targets for the merge columns, and the auto-refresh interval
+
+	now         func() time.Time
+	refreshedAt time.Time // last successful load; zero before the first
+	loadEndedAt time.Time // last load, failed or not; the auto-refresh interval counts from here
+	loadStatus  statusMsg // the status the last load set, cleared by the next successful one
+	outdated    bool      // an action changed a ticket during the running load, which may miss the change
+
 	cursor    int   // index of the selected row when it was last resolved; the fallback when at is gone
 	at        rowID // the selected row, so the cursor stays on it when rows change
 	filter    string
@@ -137,20 +152,48 @@ type model struct {
 	shown     string   // key of the ticket the branch pane was last set up for
 
 	loadDetail func(key string) (Detail, error) // nil: no descriptions
-	details    map[string]detailState           // by ticket key, until the next refresh
+	details    map[string]detailState           // by ticket key; stale after a refresh
 	gen        int                              // counts refreshes, to drop details asked for before one
 	dwellSeq   int
 
 	width  int
 	height int
-	cfg    Config // PR targets for the merge columns
 }
 
 func newModel(load func() ([]Ticket, error), actions []Action) model {
-	return model{load: load, actions: actions, folded: map[string]bool{noBranchGroup: true}, details: map[string]detailState{}, loading: true, height: 24}
+	return model{load: load, actions: actions, folded: map[string]bool{noBranchGroup: true}, details: map[string]detailState{}, loading: true, height: 24,
+		now: func() time.Time { return time.Now().Round(0) }} // wall clock: the monotonic one can stop while the machine sleeps
 }
 
-func (m model) Init() tea.Cmd { return m.fetch() }
+func (m model) Init() tea.Cmd { return tea.Batch(m.fetch(), tick()) }
+
+func tick() tea.Cmd {
+	return tea.Tick(tickEvery, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+// refreshDue: the interval has passed and nothing the user is in the middle of would be disturbed.
+func (m model) refreshDue() bool {
+	return m.cfg.RefreshMinutes > 0 && !m.loading && !m.busy && !m.filtering && m.pick == nil &&
+		int(m.now().Sub(m.loadEndedAt)/time.Minute) >= m.cfg.RefreshMinutes
+}
+
+// age says how old the list is, or that it is being refreshed; "" before the first successful load.
+func (m model) age() string {
+	if m.refreshedAt.IsZero() {
+		return ""
+	}
+	if m.loading {
+		return "refreshing…"
+	}
+	switch min := int(m.now().Sub(m.refreshedAt) / time.Minute); {
+	case min < 1:
+		return "updated just now"
+	case min < 60:
+		return fmt.Sprintf("updated %dm ago", min)
+	default:
+		return fmt.Sprintf("updated %dh %dm ago", min/60, min%60)
+	}
+}
 
 func (m model) fetch() tea.Cmd {
 	return func() tea.Msg {
@@ -256,10 +299,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	if key != m.shown {
+		if loaded {
+			m.inBranch = false // the ticket is gone; the keys must not act on another one's branches
+		}
 		m.shown, m.scroll, m.branchAt = key, 0, branchID{}
 	}
 	m.dwellSeq++
-	if d, ok := m.details[key]; key == "" || m.loadDetail == nil || ok && d.err == nil {
+	if d, ok := m.details[key]; key == "" || m.loadDetail == nil || ok && d.err == nil && (!d.stale || d.loading) {
 		return m, cmd
 	}
 	seq := m.dwellSeq
@@ -270,27 +316,51 @@ func (m model) update(msg tea.Msg) (model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tickMsg:
+		if m.refreshDue() {
+			m.loading = true
+			return m, tea.Batch(m.fetch(), tick())
+		}
+		return m, tick()
 	case loadedMsg:
-		m.loading = false
+		outdated := m.outdated
+		m.outdated = false
+		if outdated && msg.err == nil {
+			return m, m.fetch()
+		}
+		m.loading, m.loadEndedAt = false, m.now()
 		if msg.err != nil {
 			m.status = statusMsg{msg.err.Error(), true}
+			m.loadStatus = m.status
 			break
 		}
-		m.tickets = msg.tickets
+		if m.status == m.loadStatus {
+			m.status = statusMsg{}
+		}
+		m.loadStatus = statusMsg{}
+		m.tickets, m.refreshedAt = msg.tickets, m.loadEndedAt
+		old := m.details
 		m.details = map[string]detailState{}
+		for key, d := range old {
+			if d.err == nil && (!d.loading || d.stale) { // has text to show meanwhile
+				m.details[key] = detailState{detail: d.detail, stale: true}
+			}
+		}
 		m.gen++
 		if rows := m.rows(); m.at == (rowID{}) { // first load: start on a ticket, not on a title
 			m = m.moveTo(rows, slices.IndexFunc(rows, func(r Row) bool { return r.Ticket != nil }))
 		}
 		if f := lookupFailures(msg.tickets); f != "" {
 			m.status = statusMsg{f, true}
+			m.loadStatus = m.status
 		}
 	case dwellMsg:
 		if msg.seq != m.dwellSeq || m.shown == "" {
 			break
 		}
 		key, gen, load := m.shown, m.gen, m.loadDetail
-		m.details[key] = detailState{loading: true}
+		old := m.details[key]
+		m.details[key] = detailState{loading: true, stale: old.stale, detail: old.detail}
 		return m, func() tea.Msg {
 			d, err := load(key)
 			return detailMsg{key, gen, detailState{detail: d, err: err}}
@@ -307,6 +377,7 @@ func (m model) update(msg tea.Msg) (model, tea.Cmd) {
 			m.status = msg.status
 		}
 		if msg.edit != nil {
+			m.outdated = m.loading
 			// Copy: rows from the previous slice may still be read by an action in flight.
 			m.tickets = append([]Ticket(nil), m.tickets...)
 			for i := range m.tickets {
@@ -369,7 +440,6 @@ func (m model) key(k tea.KeyMsg) (model, tea.Cmd) {
 	case "r":
 		if !m.loading {
 			m.loading = true
-			m.status = statusMsg{}
 			return m, m.fetch()
 		}
 	case "ctrl+d", "pgdown":
@@ -770,6 +840,9 @@ func (m model) View() string {
 		}
 		filterLine = green.Render("/" + m.filter + cur)
 	}
+	if age := m.age(); lipgloss.Width(filterLine)+lipgloss.Width(age) < m.screenWidth() { // else the filter needs the room
+		filterLine = padTo(filterLine, m.screenWidth()-lipgloss.Width(age)) + dim.Render(age)
+	}
 	lines = append(lines, filterLine, m.statusLine(), dim.Render(m.footer(row, scrolled)))
 	return strings.Join(lines, "\n")
 }
@@ -801,7 +874,7 @@ func (m model) footer(row Row, scrolled string) string {
 	}
 }
 
-// statusLine is the last action's result, a running action or refresh, or a blank line.
+// statusLine is the last action's result, a running action, or a blank line.
 func (m model) statusLine() string {
 	style, text := green, m.status.text
 	if m.status.err {
@@ -809,9 +882,6 @@ func (m model) statusLine() string {
 	}
 	if m.busy && text == "" {
 		style, text = yellow, "working…"
-	}
-	if m.loading && len(m.tickets) > 0 {
-		text = "refreshing…"
 	}
 	if text == "" {
 		text = " "
@@ -1066,7 +1136,7 @@ func (m model) branchPane(row Row, width int) (lines []string, at int) {
 	add("", bold.Render("DESCRIPTION"))
 	d, ok := m.details[t.Key]
 	switch {
-	case !ok || d.loading:
+	case !ok || d.loading && !d.stale:
 		add(dim.Render("loading…"))
 		return lines, at
 	case d.err != nil:

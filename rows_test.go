@@ -188,7 +188,7 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Config{BaseURL: "https://x.atlassian.net", Email: "e", Token: "t", JQL: DefaultJQL, Keymap: map[string]string{"copy-branch": "c"}, PRTargets: DefaultPRTargets}
+	want := Config{BaseURL: "https://x.atlassian.net", Email: "e", Token: "t", JQL: DefaultJQL, Keymap: map[string]string{"copy-branch": "c"}, PRTargets: DefaultPRTargets, RefreshMinutes: 5}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("got %+v", c)
 	}
@@ -206,6 +206,25 @@ func TestLoadConfig(t *testing.T) {
 	os.WriteFile(path, []byte(`{nope`), 0o600)
 	if _, err := loadConfig(envOf(nil), path); err == nil || !strings.Contains(err.Error(), "invalid JSON") {
 		t.Errorf("bad JSON: %v", err)
+	}
+}
+
+func TestLoadConfigRefreshMinutes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	for value, want := range map[string]int{"": 5, "0": 0, "20": 20, "-1": -1, "2.5": -1, `"5"`: -1} { // -1: refused
+		field := ""
+		if value != "" {
+			field = `,"refreshMinutes":` + value
+		}
+		os.WriteFile(path, []byte(`{"baseUrl":"https://x","email":"e","token":"t"`+field+`}`), 0o600)
+		c, err := loadConfig(envOf(nil), path)
+		if want < 0 {
+			if err == nil || err.Error() != "refreshMinutes: must be a whole number ≥ 0" {
+				t.Errorf("%s: got %v", value, err)
+			}
+		} else if err != nil || c.RefreshMinutes != want {
+			t.Errorf("%q: got %d %v, want %d", value, c.RefreshMinutes, err, want)
+		}
 	}
 }
 

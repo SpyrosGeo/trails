@@ -1,6 +1,6 @@
 # Plan: business-logic, keybind and UI improvements
 
-Agreed in a design review (2026-12-03); Phases E and F added 2026-12-07. Six phases, done in order. Each phase is one reviewable change.
+Agreed in a design review (2026-12-03); Phases E and F added 2026-12-07, Phase F revised 2026-12-24. Six phases, done in order. Each phase is one reviewable change.
 
 Every phase:
 
@@ -207,13 +207,14 @@ The list reloads on its own every few minutes, and shows how old it is.
 
 - The model keeps the time of the last successful load as `refreshedAt`. A failed load leaves it unchanged.
 - The clock is injected, so tests control time.
+- Ages use wall-clock time (`Round(0)` drops Go's monotonic reading), because the monotonic clock can stop while the machine sleeps. After a wake-up, the age is right and a due refresh fires on the next tick.
 
 ### F3. Timer
 
-- One `tea.Tick` every minute redraws the age and starts a refresh when one is due.
+- One `tea.Tick` every 10 seconds redraws the age and starts a refresh when one is due. A load ends just after a tick, so a one-minute tick would stretch every interval by a minute.
 - A refresh is due when `refreshMinutes` have passed since the last load finished: the first load, `r`, or an earlier auto-refresh. So the interval restarts after every refresh, and a refresh never fires right after `r`.
-- A due refresh waits while a picker is open, an action that is not `Safe` is running, or the filter is being typed. It fires on the first tick after that ends, so up to one minute late.
-- It runs under the detail popup and the help overlay.
+- A due refresh waits while a picker is open, an action that is not `Safe` is running, or the filter is being typed. It fires on the first tick after that ends, so up to 10 seconds late.
+- It runs under the help overlay and while the branch pane has the keys.
 - No refresh starts while one is already running.
 
 ### F4. Display
@@ -228,6 +229,24 @@ The list reloads on its own every few minutes, and shows how old it is.
 - A successful refresh clears a status that came from an earlier failed refresh (load error or lookup failures). Action results and action errors stay until something replaces them.
 - Tickets an action dimmed (assigned away, moved to done) disappear on any refresh, as with `r` today.
 
+### F6. A ticket changed during a refresh
+
+- When an action edits a ticket (`doneMsg.edit`) while a load is running, that load may hold data from before the change. Its result is discarded and a new load starts at once, so the ticket never jumps back to its old status or assignee.
+- This holds for `r` and auto-refresh. `refreshing…` stays on until the new load ends, and `refreshedAt` is set only then.
+- If the outdated load failed, its error shows as for any failed refresh, with no extra load.
+
+### F7. Description during a refresh
+
+- A refresh marks the loaded details as outdated instead of dropping them. The branch pane keeps showing the old description and comments, at the same scroll position, until the new ones arrive.
+- An outdated detail loads again once the cursor rests on its ticket, as a missing one does today. `loading…` shows only when there is no old text.
+- If the new load fails, the error replaces the old text, as today.
+- `gen` still drops a detail asked for before the refresh.
+
+### F8. The selected ticket disappears
+
+- When a refresh removes the selected ticket, the ticket pane gets the keys back, even when the cursor falls on another ticket. Otherwise the next key could act on a branch of a ticket the user did not pick.
+- The cursor rules do not change (`sel`: group title, then the old position).
+
 ### Out of scope
 
 - Pausing while the terminal window is unfocused (`tea.WithReportFocus`). Possible later.
@@ -241,11 +260,15 @@ The list reloads on its own every few minutes, and shows how old it is.
 - A failed refresh keeps the list and the age, and shows the error.
 - A successful refresh clears a refresh error but keeps an action result.
 - `refreshMinutes`: default 5, 0 accepted, negative and non-whole values refused.
+- A ticket changed during a load keeps its new status, and exactly one more load runs.
+- A refresh keeps the old description until the new one arrives; a failed one shows the error.
+- A refresh that removes the selected ticket and its group while the branch pane has the keys returns them to the ticket pane.
+- The `send` test helper runs commands synchronously and does not unpack a `tea.BatchMsg`. The timer must not make it wait or loop, and `open` must still get the first load when `Init` also starts the timer.
 
 ### Docs
 
-- README: `refreshMinutes` in the config example and its description; a line on the refresh age next to `r` in Keys.
-- GLOSSARY: no new terms.
+- README: `refreshMinutes` in the config example and its description; a line on the refresh age next to `r` in Keys. Correct the two lines that say the description is kept until the next refresh and that the list stays as it is until `r`.
+- GLOSSARY: **Refresh** (already added).
 
 ---
 
@@ -254,3 +277,4 @@ The list reloads on its own every few minutes, and shows how old it is.
 - **Merge column**: one `prTargets` entry shown as a column with a merge mark.
 - **Mismatch**: a ticket whose status expects a target that not all of its branches are merged into.
 - **Finished branch**: a branch merged into every `prTargets` entry.
+- **Refresh**: loading the ticket list again from Jira, started by the user or on its own.

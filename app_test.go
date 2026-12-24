@@ -27,7 +27,7 @@ func send(m tea.Model, msg tea.Msg) tea.Model {
 
 // open loads the tickets in a terminal wide enough for both panes.
 func open(m model) tea.Model {
-	return send(send(m, tea.WindowSizeMsg{Width: 160, Height: 24}), m.Init()())
+	return send(send(m, tea.WindowSizeMsg{Width: 160, Height: 24}), m.fetch()())
 }
 
 func press(m tea.Model, keys ...string) tea.Model {
