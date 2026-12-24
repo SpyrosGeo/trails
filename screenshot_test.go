@@ -38,8 +38,8 @@ func TestScreenshot(t *testing.T) {
 	m := newModel(func() ([]Ticket, error) { return demoTickets(), nil }, actions)
 	m.cfg = cfg
 	m.loadDetail = func(string) (Detail, error) { return demoDetail(), nil }
-	tm := send(send(m, tea.WindowSizeMsg{Width: 150, Height: 28}), m.Init()())
-	tm = send(tm, dwellMsg{tm.(model).dwellSeq}) // the description loads once the cursor rests
+	tm := send(send(m, tea.WindowSizeMsg{Width: 150, Height: 28}), m.fetch()()) // not Init, which also starts the timer
+	tm = send(tm, dwellMsg{tm.(model).dwellSeq})                                // the description loads once the cursor rests
 
 	png := exec.Command("rsvg-convert", "--zoom", "2", "--output", filepath.Join(dir, "screenshot.png"))
 	png.Stdin, png.Stderr = strings.NewReader(ansiSVG(tm.View(), "trails")), os.Stderr

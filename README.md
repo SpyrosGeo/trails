@@ -86,7 +86,8 @@ With Go installed, `go install github.com/SpyrosGeo/trails@latest` works too; `t
   "keymap": { "copy-branch": "y", "copy-ticket": "Y", "open-ticket": "o", "open-bitbucket": "b", "transition": "t", "assign": "a", "open-pr": "p", "new-branch": "n" },
   "prTargets": ["master", "uat", "qa"],
   "statusOrder": ["Issue Found", "In Progress"],
-  "statusTargets": { "Ready for QA": "qa", "Ready for UAT": "uat" }
+  "statusTargets": { "Ready for QA": "qa", "Ready for UAT": "uat" },
+  "refreshMinutes": 5
 }
 ```
 
@@ -95,6 +96,8 @@ With Go installed, `go install github.com/SpyrosGeo/trails@latest` works too; `t
 Status groups are ordered by Jira's status category (in progress, to do, others, done), alphabetically within one, and colored by it; `Blocked` comes after them. Tickets without a branch leave their status group for `No branch`, which is always last and starts folded; each shows its status there. `statusOrder` lists statuses to show first, in that order.
 
 `statusTargets` maps a status to the target its tickets should be merged into; each value must be a `prTargets` entry. A ticket in such a status gets a `⚠`, explained in the branch pane as `not all in <target>`, while any of its branches is not merged there (an open PR does not count), and `t` puts the transitions into a status whose target every branch is already merged into first.
+
+`refreshMinutes` is how often the list refreshes on its own, in minutes; `5` when not set, and `0` turns it off. The interval restarts after every refresh. A due refresh waits while a picker is open, the filter is being typed or an action such as a transition runs.
 
 ## Inside herdr
 
@@ -166,7 +169,7 @@ The ticket pane on the left lists the tickets; the branch pane on the right show
 | `esc` | clear the filter | back to the tickets |
 | `space` | fold or unfold a group | |
 
-These work in both panes: `ctrl+d`/`ctrl+u` (or `pgdn`/`pgup`) scroll the branch pane, `/` filters, `r` refreshes, `?` shows help, `q` quits.
+These work in both panes: `ctrl+d`/`ctrl+u` (or `pgdn`/`pgup`) scroll the branch pane, `/` filters, `r` refreshes, `?` shows help, `q` quits. The right end of the filter line shows how old the list is, such as `updated 3m ago`. A failed refresh keeps the old list.
 
 Actions, also from both panes:
 
@@ -183,7 +186,7 @@ Actions, also from both panes:
 
 The filter matches ticket keys, summaries, repos and branch names. `@qa` keeps branches merged into qa and `!master` those not merged into master, as the merge columns show them, combined with each other and with text. The branch pane shows only the matching branches and says how many are hidden.
 
-The description loads once the cursor rests on a ticket, and is kept until the next refresh. Images and links are clickable names, which needs a terminal with hyperlink (OSC 8) support, such as WezTerm, Windows Terminal, iTerm2 or kitty; elsewhere press `o`.
+The description loads once the cursor rests on a ticket, and again after a refresh; the old text stays until the new one arrives. Images and links are clickable names, which needs a terminal with hyperlink (OSC 8) support, such as WezTerm, Windows Terminal, iTerm2 or kitty; elsewhere press `o`.
 
 In every picker, typing filters the options, `↑/↓` or `ctrl+j/k` move, `enter` chooses, and `esc` clears the search, then cancels. The footer lists only the actions that work on the selected row.
 
@@ -191,7 +194,7 @@ Each `prTargets` entry is a merge column: `✓ 2 Dec` merged (latest merge), `�
 
 ## Adding a feature
 
-Write an `Action` (`actions.go`) and append it to the list in `main.go`. Set `On` to `OnBranch` when it acts on one branch (`Run` then always gets `ctx.Branch`), and `Safe` when it does not write to Jira, so it may run while another action is busy. The footer, help overlay and keymap pick it up automatically. An action that needs a choice sets `Choose`: one option runs directly, more open a picker, and `Run` gets the index as `ctx.Choice`. For a choice that depends on work done in `Run` (or a second choice), `Run` calls `ctx.Pick`; `other` adds an `Other…` entry whose typed text arrives as `ctx.Text`. `ctx.SetStatus` and `ctx.SetAssignee` update the ticket in the list without a reload; the list otherwise stays as it is until `r`. A ticket an action moved to a done status or assigned away from you stays in the list, dimmed, until the next refresh. Actions run in the background; an action that is not `Safe` is refused while another one runs. The cursor stays on its ticket or branch when the list changes.
+Write an `Action` (`actions.go`) and append it to the list in `main.go`. Set `On` to `OnBranch` when it acts on one branch (`Run` then always gets `ctx.Branch`), and `Safe` when it does not write to Jira, so it may run while another action is busy. The footer, help overlay and keymap pick it up automatically. An action that needs a choice sets `Choose`: one option runs directly, more open a picker, and `Run` gets the index as `ctx.Choice`. For a choice that depends on work done in `Run` (or a second choice), `Run` calls `ctx.Pick`; `other` adds an `Other…` entry whose typed text arrives as `ctx.Text`. `ctx.SetStatus` and `ctx.SetAssignee` update the ticket in the list without a reload; the list otherwise stays as it is until the next refresh. A ticket an action moved to a done status or assigned away from you stays in the list, dimmed, until the next refresh. Actions run in the background; an action that is not `Safe` is refused while another one runs. The cursor stays on its ticket or branch when the list changes.
 
 Branches come from Jira's undocumented dev-status endpoint (`BranchSource` in `jira.go`); swap that function if it breaks. Merge info comes from the same endpoint's pull requests (`PRSource`), so a branch merged without a pull request shows as not merged. Each target shows only its latest merge, dated from the pull request's last update.
 
