@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/SpyrosGeo/trails/compare/v0.3.1...v0.4.0) (2026-12-24)
+
+
+### Features
+
+* the list refreshes on its own and shows its age ([#14](https://github.com/SpyrosGeo/trails/issues/14)) ([48ac1e6](https://github.com/SpyrosGeo/trails/commit/48ac1e68ec3356b3053da4ea44746ca609195004))
+
 ## [0.3.1](https://github.com/SpyrosGeo/trails/compare/v0.3.0...v0.3.1) (2026-12-21)
 
 
