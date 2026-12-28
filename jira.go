@@ -726,15 +726,36 @@ func bareURL(s string) string {
 	return s
 }
 
+// prNumber splits a pull request URL into its repo's URL and its number, 0 when it has none.
+func prNumber(u string) (repo string, n int) {
+	repo, rest, _ := strings.Cut(u, "/pull-requests/")
+	num, _, _ := strings.Cut(rest, "/")
+	n, _ = strconv.Atoi(num)
+	return repo, n
+}
+
 // attachPRs adds open and merged pull requests to their source branch; declined ones are dropped.
 // Merges into the same target keep only the latest. Open PRs come first, then merges newest-first.
+// Jira can keep a merged PR as OPEN. Bitbucket allows one open PR per source and target, so a merged PR
+// with a higher number proves an OPEN one stale, and it is dropped too.
 func attachPRs(branches []Branch, prs []PullRequest) {
+	type route struct{ repo, source, target string }
+	lastMerged := map[route]int{} // highest merged PR number
+	for _, p := range prs {
+		if repo, n := prNumber(p.URL); p.Status == "MERGED" {
+			r := route{repo, p.Branch, p.Target}
+			lastMerged[r] = max(lastMerged[r], n)
+		}
+	}
 	for i := range branches {
 		b := &branches[i]
 		latest := map[string]int{} // target -> index in b.PRs of its kept merge
 		for _, p := range prs {
 			// shortcut: matches on branch name, plus repo when dev-status sends one; upgrade if repos share branch names without repositoryName.
 			if p.Branch != b.Name || (p.Repo != "" && p.Repo != b.Repo) || (p.Status != "OPEN" && p.Status != "MERGED") {
+				continue
+			}
+			if repo, n := prNumber(p.URL); p.Status == "OPEN" && n > 0 && n < lastMerged[route{repo, p.Branch, p.Target}] {
 				continue
 			}
 			pr := PR{Status: p.Status, Target: p.Target, URL: p.URL, Updated: p.Updated}

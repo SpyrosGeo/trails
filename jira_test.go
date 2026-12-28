@@ -257,6 +257,43 @@ func TestAttachPRsDedupsMergesAndOrders(t *testing.T) {
 	}
 }
 
+func TestAttachPRsDropsStaleOpen(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
+	pr := func(status, target, url string, updated time.Time) PullRequest {
+		return PullRequest{Branch: "x", Status: status, Target: target, URL: url, Updated: updated}
+	}
+	const web, api = "https://bitbucket.org/shop/web/pull-requests/", "https://bitbucket.org/shop/api/pull-requests/"
+	for _, c := range []struct {
+		name         string
+		open, merged PullRequest
+		stale        bool
+	}{
+		{"older than the merge", pr("OPEN", "qa", web+"100", day(8)), pr("MERGED", "qa", web+"200", day(28)), true},
+		{"newer, merge updated later", pr("OPEN", "qa", web+"300", day(8)), pr("MERGED", "qa", web+"200", day(28)), false},
+		{"no number", pr("OPEN", "qa", "https://bb/o", day(8)), pr("MERGED", "qa", web+"200", day(28)), false},
+		{"merge into another target", pr("OPEN", "master", web+"100", day(8)), pr("MERGED", "qa", web+"200", day(28)), false},
+		{"merge in another repo", pr("OPEN", "qa", web+"100", day(8)), pr("MERGED", "qa", api+"200", day(28)), false},
+	} {
+		for _, prs := range [][]PullRequest{{c.open, c.merged}, {c.merged, c.open}} {
+			b := []Branch{{Name: "x", Repo: "shop/web"}}
+			attachPRs(b, prs)
+			wantPRs, wantURL, wantMark := 2, c.open.URL, "◐"
+			if c.stale {
+				wantPRs, wantURL, wantMark = 1, "https://bitbucket.org/shop/web/pull-requests/new?dest=qa&source=x", "✓"
+			}
+			if got := b[0].PRs; len(got) != wantPRs || (got[0].Status == "OPEN") == c.stale {
+				t.Errorf("%s: got %v", c.name, got)
+			}
+			if got, _ := prURL(&b[0], c.open.Target); got != wantURL {
+				t.Errorf("%s: prURL = %q, want %q", c.name, got, wantURL)
+			}
+			if got := branchMark(&b[0], c.open.Target).sym; got != wantMark {
+				t.Errorf("%s: mark %s, want %s", c.name, got, wantMark)
+			}
+		}
+	}
+}
+
 func TestParseUpdated(t *testing.T) {
 	want := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 	for _, s := range []string{"2026-11-20T10:00:00.000+0000", "2026-11-20T10:00:00Z", "2026-11-20T10:00:00+00:00"} {
