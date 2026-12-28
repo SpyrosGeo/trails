@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/SpyrosGeo/trails/compare/v0.4.0...v0.4.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* a merged pull request no longer keeps showing as open ([#16](https://github.com/SpyrosGeo/trails/issues/16)) ([2c239c0](https://github.com/SpyrosGeo/trails/commit/2c239c05e9b1518b6e7a39a7584dca08581532a3))
+
 ## [0.4.0](https://github.com/SpyrosGeo/trails/compare/v0.3.1...v0.4.0) (2026-12-24)
 
 
