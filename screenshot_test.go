@@ -31,7 +31,7 @@ func TestScreenshot(t *testing.T) {
 
 	cfg := Config{BaseURL: "https://example.atlassian.net", PRTargets: []string{"master", "uat", "qa"}, StatusTargets: map[string]string{"Ready for QA": "qa"}}
 	none := func(string) error { return nil }
-	actions, err := withKeymap(appActions(cfg, createJira(cfg, nil), none, none), nil) // no action runs, so Jira is never called
+	actions, err := withKeymap(appActions(cfg, "", createJira(cfg, nil), none, none), nil) // no action runs, so Jira is never called
 	if err != nil {
 		t.Fatal(err)
 	}

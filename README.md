@@ -175,7 +175,7 @@ Actions, also from both panes:
 
 - `y` copy the branch name
 - `b` view the branch's PR (open, else the latest merge) or branch page in Bitbucket
-- `p` open a PR from the branch into a target branch. Each target shows its merge mark; type a name that is not listed and pick `use "<name>"`. An existing open PR into that target opens instead.
+- `p` open a PR from the branch into a target branch. Each target shows its merge mark; type a name that is not listed and pick `use "<name>"`. An existing open PR into that target opens instead. The last target you used in a repo that is not in `prTargets` comes first, marked `(last used)`; trails keeps it in `state.json` beside the config.
 - `Y` copy the ticket key, URL, or key and summary
 - `o` open the ticket in the browser
 - `t` transition the ticket; transitions that need extra fields open the ticket in the browser instead
