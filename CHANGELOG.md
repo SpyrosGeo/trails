@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/SpyrosGeo/trails/compare/v0.4.1...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* the target picker offers the last used target first ([#18](https://github.com/SpyrosGeo/trails/issues/18)) ([62d2fcb](https://github.com/SpyrosGeo/trails/commit/62d2fcbbeb7b8429894d66fd898608b93b69d895))
+
 ## [0.4.1](https://github.com/SpyrosGeo/trails/compare/v0.4.0...v0.4.1) (2026-12-28)
 
 
