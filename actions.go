@@ -442,7 +442,8 @@ func targetLabels(b *Branch, targets []string) []string {
 	return out
 }
 
-func openPR(targets []string, open func(string) error) Action {
+// openPR offers the target last typed for the branch's repo, kept in the file at statePath, before the configured ones.
+func openPR(targets []string, statePath string, open func(string) error) Action {
 	return Action{
 		ID:    "open-pr",
 		Key:   "p",
@@ -452,10 +453,20 @@ func openPR(targets []string, open func(string) error) Action {
 		Safe:  true,
 		Run: func(c ActionContext) error {
 			b := c.Branch
-			c.Pick("Target branch for "+b.Name, targetLabels(b, targets), true, func(c ActionContext) error {
+			options := targets
+			last := lastTargets(statePath)[b.Repo]
+			remembered := last != "" && !slices.Contains(targets, last)
+			if remembered {
+				options = append([]string{last}, targets...)
+			}
+			labels := targetLabels(b, options)
+			if remembered {
+				labels[0] += "  (last used)"
+			}
+			c.Pick("Target branch for "+b.Name, labels, true, func(c ActionContext) error {
 				target := c.Text
 				if target == "" {
-					target = targets[c.Choice]
+					target = options[c.Choice]
 				}
 				u, err := prURL(b, target)
 				if err != nil {
@@ -464,7 +475,13 @@ func openPR(targets []string, open func(string) error) Action {
 				if err := open(u); err != nil {
 					return err
 				}
-				c.Notify("opened " + u)
+				note := "opened " + u
+				if b.Repo != "?" && !slices.Contains(targets, target) {
+					if err := saveLastTarget(statePath, b.Repo, target); err != nil {
+						note = fmt.Sprintf("opened the pull request page, but %s is not remembered: %v", target, err)
+					}
+				}
+				c.Notify(note)
 				return nil
 			})
 			return nil

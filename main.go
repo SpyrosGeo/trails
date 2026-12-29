@@ -52,7 +52,7 @@ func main() {
 		}
 		return ts, err
 	}
-	actions, err := withKeymap(appActions(cfg, jira, writeClipboard, openBrowser), cfg.Keymap)
+	actions, err := withKeymap(appActions(cfg, statePath(os.Getenv), jira, writeClipboard, openBrowser), cfg.Keymap)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "trails: %v\n", err)
 		os.Exit(1)
@@ -72,7 +72,7 @@ func main() {
 }
 
 // appActions is every action in the order the footer and help list them; the README screenshot draws the same list.
-func appActions(cfg Config, jira *Jira, copy, open func(string) error) []Action {
+func appActions(cfg Config, statePath string, jira *Jira, copy, open func(string) error) []Action {
 	return []Action{
 		copyBranch(copy),
 		copyTicket(cfg.BaseURL, copy),
@@ -80,7 +80,7 @@ func appActions(cfg Config, jira *Jira, copy, open func(string) error) []Action 
 		openBitbucket(open),
 		transitionTicket(cfg.BaseURL, cfg.StatusTargets, jira.Transitions, jira.Transition, open),
 		assignTicket(jira.AssignableUsers, jira.Myself, jira.Assign),
-		openPR(cfg.PRTargets, open),
+		openPR(cfg.PRTargets, statePath, open),
 		newBranch(open),
 	}
 }

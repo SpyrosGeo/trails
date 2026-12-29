@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -560,7 +562,7 @@ func setupTicketActions(t *testing.T, ts []Ticket) (tea.Model, *[]string) {
 	actions := []Action{
 		transitionTicket("https://x.atlassian.net", map[string]string{"Done": "qa"}, list, apply, rec),
 		assignTicket(users, me, assign),
-		openPR([]string{"master", "uat", "qa"}, rec),
+		openPR([]string{"master", "uat", "qa"}, filepath.Join(t.TempDir(), "state.json"), rec),
 	}
 	m := newModel(func() ([]Ticket, error) { return ts, nil }, actions)
 	return open(m), got
@@ -744,6 +746,57 @@ func TestAppOpenPRPrefersOpenPR(t *testing.T) {
 	press(m, "l", "p", "enter")
 	if !strings.Contains(strings.Join(*got, "|"), "/pull-requests/new?dest=master") {
 		t.Errorf("merged PR should not be reused: %v", *got)
+	}
+}
+
+func TestAppOpenPRRemembersTypedTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "trails", "state.json")
+	var openErr error
+	start := func(repo string) tea.Model {
+		ts := []Ticket{{ID: "1", Key: "A-1", Status: "To Do", Branches: []Branch{{Name: "f", Repo: repo, PRs: []PR{{Status: "OPEN", Target: "rel/1"}}}}}}
+		a := openPR([]string{"master", "qa"}, path, func(string) error { return openErr })
+		return open(newModel(func() ([]Ticket, error) { return ts, nil }, []Action{a}))
+	}
+	openErr = errors.New("no browser")
+	press(start("web"), "p", "rel/1", "enter")
+	if got := lastTargets(path); len(got) != 0 {
+		t.Fatalf("a page that did not open should not count: %v", got)
+	}
+	openErr = nil
+	press(start("web"), "p", "rel/1", "enter")
+	press(start("web"), "p", "qa", "enter") // configured: must not replace rel/1
+	if out := press(start("web"), "p").View(); !strings.Contains(out, "> rel/1   ◐  (last used)") || !strings.Contains(out, "master") {
+		t.Errorf("the typed target should lead, with its mark:\n%s", out)
+	}
+	if out := press(start("api"), "p").View(); strings.Contains(out, "last used") {
+		t.Errorf("another repo should not get it:\n%s", out)
+	}
+	if out := press(start("web"), "p", "enter").View(); !strings.Contains(out, "dest=rel%2F1") {
+		t.Errorf("p then enter should reuse it:\n%s", out)
+	}
+	if out := press(start("web"), "p", "down", "enter").View(); !strings.Contains(out, "dest=master") {
+		t.Errorf("configured targets should keep their own choice:\n%s", out)
+	}
+	press(start("api"), "p", "rel/2", "enter")
+	if got := lastTargets(path); got["web"] != "rel/1" || got["api"] != "rel/2" {
+		t.Errorf("each repo keeps its own: %v", got)
+	}
+}
+
+func TestAppOpenPRWithoutUsableState(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	for _, bad := range []string{"{", "null", `{"lastTargets":null}`} {
+		os.WriteFile(path, []byte(bad), 0o600)
+		if err := saveLastTarget(path, "web", "rel/1"); err != nil || lastTargets(path)["web"] != "rel/1" {
+			t.Errorf("%s: should start over: %v", bad, err)
+		}
+	}
+	var opened string
+	a := openPR([]string{"master"}, filepath.Join(path, "state.json"), func(u string) error { opened = u; return nil }) // its folder is a file
+	m := open(newModel(func() ([]Ticket, error) { return fixtureTickets(), nil }, []Action{a}))
+	if out := press(m, "l", "p", "rel/1", "enter").View(); !strings.Contains(opened, "dest=rel%2F1") || !strings.Contains(out, "rel/1 is not remembered") {
+		t.Errorf("the page should open with a warning; opened %q:\n%s", opened, out)
 	}
 }
 

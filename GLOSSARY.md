@@ -70,6 +70,10 @@ _Avoid_: Feature branch, head
 The branch a pull request merges into, such as `master`, `uat` or `qa`.
 _Avoid_: Destination, base, dest
 
+**Last used target**:
+The target branch the user last opened a pull request page for in a repo, when it is not a configured one; the target picker offers it first.
+_Avoid_: Recent branch, latest branch
+
 **Merge column**:
 One configured target branch shown as a column, marking each branch and ticket as merged (`✓`), with a pull request open (`◐`), or neither (`·`).
 _Avoid_: Merge status, deploy column
